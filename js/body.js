@@ -57,6 +57,7 @@ export function stepCloth(dt) {
 
 export const clothWrongSide = () => cloths.map(c => c.wrongSide());
 export const clothJitter = () => cloths.map(c => c.jitter());
+export const clothSag = () => cloths.map(c => c.sag && c.sag());
 
 // ---------- torso: perfil del torno y puntos sobre su superficie ----------
 const TORSO_PROFILE = [[0, -.31], [.16, -.31], [.168, -.2], [.178, -.06], [.19, .04], [.188, .11], [.165, .155], [.11, .19], [.055, .205], [0, .205]];
@@ -465,10 +466,12 @@ export function buildBody(scene, colors) {
       anchor: meshes.C, radial: 20, rows: 14, ts: GI_TS, pinRows: 4,
       ring: (u, k, a) => sleeveRing(s, u, a),
       pinTarget: shoulderSkin(meshes.C, meshes['UA' + i], s),
-      // manga ancha: márgenes de choque acordes, apenas menores que la manga (si fueran mayores, la tela vibra)
-      colliders: [[meshes['UA' + i], 'UA' + i, .03], [meshes['FA' + i], 'FA' + i, .04], [C.C, 'C', .012]],
+      // márgenes chicos: la manga se apoya sobre el brazo y el resto cuelga (con márgenes del ancho de la manga, flotaba inflada)
+      colliders: [[meshes['UA' + i], 'UA' + i, .012], [meshes['FA' + i], 'FA' + i, .012], [C.C, 'C', .012]],
       boneOf: u => u < SLEEVE_ELBOW ? meshes['UA' + i] : meshes['FA' + i],
-      dev: .75, stiff: 1, bend: .35, damping: .9,
+      // algodón grueso: pesa (cae enseguida), se dobla fácil y no rebota
+      dev: .8, stiff: 1, bend: .06, damping: .86, weight: 2.2, slack: .5,
+      slide: u => .11 * Math.max(0, (u - .3) / .7), // el antebrazo se desliza hasta 11 cm hacia el codo; el hombro, nada
     }));
     cloths.push(reg.classic[reg.classic.length - 1]);
   }
@@ -519,15 +522,16 @@ function makeTube(scene, mat, o) {
   }
   // restricciones: anillo, vertical, diagonales (corte) y salteadas (flexión)
   const cons = [];
-  const link = (i, j, k) => cons.push(i, j, rest[i].distanceTo(rest[j]), k);
+  // o.slack: las uniones entre filas se dejan acortar hasta esa fracción (la tela no resiste compresión: se junta y hace pliegues)
+  const link = (i, j, k, slack = 1) => cons.push(i, j, rest[i].distanceTo(rest[j]), k, slack);
   for (let r = 0; r <= ROWS; r++) for (let k = 0; k < R; k++) {
     const i = r * R + k, kn = r * R + (k + 1) % R;
     link(i, kn, o.stiff);
     link(i, r * R + (k + 2) % R, o.bend);
     if (r < ROWS) {
-      link(i, i + R, o.stiff);
-      link(i, (r + 1) * R + (k + 1) % R, o.stiff * .8);
-      link(kn, i + R, o.stiff * .8);
+      link(i, i + R, o.stiff, o.slack);
+      link(i, (r + 1) * R + (k + 1) % R, o.stiff * .8, o.slack);
+      link(kn, i + R, o.stiff * .8, o.slack);
       if (r < ROWS - 1) link(i, i + 2 * R, o.bend);
     }
   }
@@ -559,10 +563,16 @@ function makeTube(scene, mat, o) {
   // "casa" de cada partícula: un punto pegado al hueso de su fila (pelvis, muslo, canilla, brazo, antebrazo).
   // La partícula puede alejarse de su casa menos que su distancia al eje, así que nunca cruza al otro lado
   // del miembro: la tela no puede quedar afuera de la pierna o del brazo por más vueltas que dé el cuerpo.
-  const rowBone = [], rowLocal = [], rowCenter = [];
-  for (let r = 0; r <= ROWS; r++) { rowBone.push(o.boneOf(r / ROWS)); rowLocal.push(new V3()); rowCenter.push(new V3()); }
+  const rowBone = [], rowLocal = [], rowCenter = [], rowAxis = [], axisSign = new Float32Array(ROWS + 1), slide = new Float32Array(ROWS + 1);
+  for (let r = 0; r <= ROWS; r++) { rowBone.push(o.boneOf(r / ROWS)); rowLocal.push(new V3()); rowCenter.push(new V3()); rowAxis.push(new V3()); slide[r] = o.slide ? o.slide(r / ROWS) : 0; }
   const home = new Float32Array(N * 3), homeOff = new Float32Array(N * 3), maxDev = new Float32Array(N), q = new THREE.Quaternion(), inv = new THREE.Matrix4();
-  const updateCenters = () => { for (let r = PR; r <= ROWS; r++) rowCenter[r].copy(rowLocal[r]).applyMatrix4(rowBone[r].matrixWorld); };
+  // o.slide(u): cuánto puede deslizarse cada fila a lo largo del hueso hacia el hombro (la manga cae hacia el codo al levantar el brazo)
+  const updateCenters = () => {
+    for (let r = PR; r <= ROWS; r++) {
+      rowCenter[r].copy(rowLocal[r]).applyMatrix4(rowBone[r].matrixWorld);
+      if (slide[r]) rowAxis[r].set(0, axisSign[r], 0).applyQuaternion(rowBone[r].quaternion);
+    }
+  };
   const computeHomes = () => {
     for (let i = P0; i < N; i++) { const r = (i / R) | 0; tmp.fromArray(homeOff, i * 3).applyQuaternion(rowBone[r].quaternion).add(rowCenter[r]).toArray(home, i * 3); }
   };
@@ -570,6 +580,11 @@ function makeTube(scene, mat, o) {
     for (let r = PR; r <= ROWS; r++) {
       const c = new V3(); for (let k = 0; k < R; k++) c.add(tmp.fromArray(pos, (r * R + k) * 3)); c.divideScalar(R);
       rowCenter[r].copy(c); rowLocal[r].copy(c).applyMatrix4(inv.copy(rowBone[r].matrixWorld).invert());
+    }
+    // sentido "hacia el hombro" del eje Y de cada hueso: hacia la primera fila libre
+    for (let r = PR + 1; r <= ROWS; r++) {
+      tmp.set(0, 1, 0).applyQuaternion(rowBone[r].quaternion);
+      axisSign[r] = tmp.dot(new V3().subVectors(rowCenter[PR], rowCenter[r])) >= 0 ? 1 : -1;
     }
     for (let i = P0; i < N; i++) {
       const r = (i / R) | 0;
@@ -607,6 +622,8 @@ function makeTube(scene, mat, o) {
       return bad;
     },
     jitter() { const v = jitFrames ? jitSum / jitFrames : 0; jitSum = jitFrames = 0; return v; },
+    // diagnóstico de caída: por fila, cuánto bajó el centro de la tela respecto del eje del hueso (m, en vertical)
+    sag() { const out = []; for (let r = PR; r <= ROWS; r++) { let y = 0; for (let k = 0; k < R; k++) y += pos[(r * R + k) * 3 + 1]; out.push(+(rowCenter[r].y - y / R).toFixed(3)); } return out; },
     mesh,
     // al volver a mostrarse: se reubica sobre el cuerpo en su pose actual (conserva la calibración del arranque)
     reshow() { replace = true; },
@@ -637,15 +654,17 @@ function makeTube(scene, mat, o) {
           // (si se amortigua la velocidad absoluta, cuando el cuerpo se mueve rápido la tela flamea como con viento)
           for (let d = 0; d < 3; d++) {
             const x = pos[j + d], vh = ready ? (home[j + d] - lastHome[j + d]) / n : 0, v = vh + (x - prev[j + d] - vh) * o.damping;
-            prev[j + d] = x; pos[j + d] = x + v + (d === 1 ? -9.81 * h2 : 0);
+            prev[j + d] = x; pos[j + d] = x + v + (d === 1 ? -9.81 * (o.weight ?? 1) * h2 : 0);
           }
         }
         for (let it = 0; it < ITERS; it++) {
-          for (let c = 0; c < C.length; c += 4) {
+          for (let c = 0; c < C.length; c += 5) {
             const i = C[c] * 3, j = C[c + 1] * 3, wi = w[C[c]], wj = w[C[c + 1]], ws = wi + wj;
             if (ws === 0) continue;
             const dx = pos[j] - pos[i], dy = pos[j + 1] - pos[i + 1], dz = pos[j + 2] - pos[i + 2];
-            const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, k = (l - C[c + 2]) / l * C[c + 3] / ws;
+            const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, L = C[c + 2];
+            if (l < L && l > L * C[c + 4]) continue; // floja: se deja juntar
+            const k = (l - (l < L ? L * C[c + 4] : L)) / l * C[c + 3] / ws;
             pos[i] += dx * k * wi; pos[i + 1] += dy * k * wi; pos[i + 2] += dz * k * wi;
             pos[j] -= dx * k * wj; pos[j + 1] -= dy * k * wj; pos[j + 2] -= dz * k * wj;
           }
@@ -678,8 +697,18 @@ function makeTube(scene, mat, o) {
       }
       if (pos[j + 1] < .008) { pos[j + 1] = .008; prev[j] = pos[j] - (pos[j] - prev[j]) * .6; prev[j + 2] = pos[j + 2] - (pos[j + 2] - prev[j + 2]) * .6; } // tatami con fricción
       // la casa tiene la última palabra: ningún empujón puede dejar la partícula del otro lado del miembro
-      const tx = pos[j] - home[j], ty = pos[j + 1] - home[j + 1], tz = pos[j + 2] - home[j + 2], td = Math.sqrt(tx * tx + ty * ty + tz * tz);
-      if (td > mx) { const k = mx / td; pos[j] = home[j] + tx * k; pos[j + 1] = home[j + 1] + ty * k; pos[j + 2] = home[j + 2] + tz * k; }
+      let tx = pos[j] - home[j], ty = pos[j + 1] - home[j + 1], tz = pos[j + 2] - home[j + 2];
+      const sl = slide[(i / R) | 0];
+      if (sl) {
+        // a lo largo del hueso, libre dentro de [-1 cm, sl]; el tope radial (el que impide cruzar el miembro) no cambia
+        const A = rowAxis[(i / R) | 0], a = tx * A.x + ty * A.y + tz * A.z, ac = Math.max(-.01, Math.min(sl, a));
+        tx -= a * A.x; ty -= a * A.y; tz -= a * A.z;
+        const td = Math.sqrt(tx * tx + ty * ty + tz * tz), k = td > mx ? mx / td : 1;
+        pos[j] = home[j] + tx * k + ac * A.x; pos[j + 1] = home[j + 1] + ty * k + ac * A.y; pos[j + 2] = home[j + 2] + tz * k + ac * A.z;
+      } else {
+        const td = Math.sqrt(tx * tx + ty * ty + tz * tz);
+        if (td > mx) { const k = mx / td; pos[j] = home[j] + tx * k; pos[j + 1] = home[j + 1] + ty * k; pos[j + 2] = home[j + 2] + tz * k; }
+      }
     }
   }
 }

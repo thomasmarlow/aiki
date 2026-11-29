@@ -46,6 +46,7 @@ export function stepCloth(dt) {
 }
 
 export const clothWrongSide = () => cloths.map(c => c.wrongSide());
+export const clothJitter = () => cloths.map(c => c.jitter());
 
 // ---------- torso: perfil del torno y puntos sobre su superficie ----------
 const TORSO_PROFILE = [[0, -.31], [.16, -.31], [.168, -.2], [.178, -.06], [.19, .04], [.188, .11], [.165, .155], [.11, .19], [.055, .205], [0, .205]];
@@ -94,7 +95,7 @@ function sleeveRing(s, u, a) {
   const bend = ARM_X - ARMHOLE.x; // radio de la curva: de la sisa al eje del brazo
   const c = new V3(s * ARMHOLE.x, ARMHOLE.y - bend, 0).add(new V3(s * Math.sin(phi), Math.cos(phi), 0).multiplyScalar(bend));
   if (u > BEND) c.y -= (u - BEND) / (1 - BEND) * .4;
-  const r = u < BEND ? ARMHOLE.r + (ARM_R - ARMHOLE.r) * t : ARM_R + .01 * (u - BEND) / (1 - BEND);
+  const r = u < BEND ? ARMHOLE.r + (ARM_R - ARMHOLE.r) * t : ARM_R + .018 * (u - BEND) / (1 - BEND); // se abre hacia el puño
   const zs = .7 + .3 * t; // la sisa es ovalada como el torso; el brazo, redondo
   return c.addScaledVector(e1, Math.cos(a) * r).addScaledVector(e2, Math.sin(a) * r * zs);
 }
@@ -242,7 +243,7 @@ export function buildBody(scene, colors) {
     add('C', metricUV(band(1, true, false), GI_TS), gi);   // izquierda (del que lo viste) por encima
     add('C', metricUV(band(-1, false, true), GI_TS), gi);  // derecha, por debajo
     add('C', neckline(), skin);                            // escote entre las dos bandas
-    // los hombros los cubre makeShoulder (skinning torso–brazo), más abajo con las telas
+    // los hombros los cubre la manga: sus primeras filas giran sobre la articulación (shoulderSkin)
     // cabeza escaneada (se carga aparte); mientras tanto, una cabeza simple
     const tmpHead = add('C', at(new THREE.SphereGeometry(.104, 24, 18), 0, .347, -.006, 0, 0, 0, .86, 1.0, .98), skin);
     const mirror = (bodyCount++ % 2) === 1;
@@ -295,77 +296,57 @@ export function buildBody(scene, colors) {
         return new V3(s * (.088 + .04 * u) + Math.cos(a) * r * pleat * .92, .085 - .99 * u, Math.sin(a) * r * pleat * 1.08);
       },
       colliders: [[meshes['TH' + i], 'TH' + i, .05], [meshes['SH' + i], 'SH' + i, .05], [meshes['TH' + (1 - i)], 'TH' + (1 - i), .045], [meshes['SH' + (1 - i)], 'SH' + (1 - i), .045], [C.L, 'L', .02]],
-      chain: [[meshes.L, new V3(s * .088, .085, 0)], [meshes['TH' + i], new V3(0, .22, 0)], [meshes['TH' + i], new V3(0, -.22, 0)], [meshes['SH' + i], new V3(0, -.17, 0)], [meshes['SH' + i], new V3(0, -.24, 0)]],
-      bones: [meshes.L, meshes['TH' + i], meshes['SH' + i], meshes['SH' + i]],  // hueso de cada tramo de la cadena
-      dev: .85, stiff: 1, bend: .5, damping: .985,
+      // hueso de cada fila: pelvis hasta la cadera, muslo hasta la rodilla, canilla abajo
+      boneOf: u => u < .13 ? meshes.L : u < .58 ? meshes['TH' + i] : meshes['SH' + i],
+      dev: .85, stiff: 1, bend: .5, damping: .93,
     }));
-    // hombro: pieza continua entre la sisa del torso y el brazo (skinning de dos huesos), nunca se abre
-    cloths.push(makeShoulder(scene, giCloth, meshes.C, meshes['UA' + i], s));
-    // manga: cuelga del brazo, empieza adentro de la pieza del hombro y cae con la gravedad
+    // manga: un solo tubo desde la sisa hasta medio antebrazo. Las primeras filas (sisa y hombro) giran sobre la
+    // articulación (sin bordes intermedios que asomen) y el resto es tela simulada pegada al brazo.
     cloths.push(makeTube(scene, giCloth, {
-      anchor: meshes['UA' + i], radial: 14, rows: 8, ts: GI_TS,
-      ring: (u, k, a) => { const r = .061 + .028 * u; return new V3(Math.cos(a) * r, -.02 - .38 * u, Math.sin(a) * r); },
-      colliders: [[meshes['UA' + i], 'UA' + i, .012], [meshes['FA' + i], 'FA' + i, .016], [C.C, 'C', .012]],
-      chain: [[meshes['UA' + i], new V3(0, -.02, 0)], [meshes['UA' + i], new V3(0, -.155, 0)], [meshes['FA' + i], new V3(0, -.15, 0)]],
-      bones: [meshes['UA' + i], meshes['FA' + i]],
-      dev: .6, stiff: 1, bend: .35, damping: .98, // manga pegada: cuelga poco respecto del brazo
+      anchor: meshes.C, radial: 14, rows: 12, ts: GI_TS, pinRows: 4,
+      ring: (u, k, a) => sleeveRing(s, u, a),
+      pinTarget: shoulderSkin(meshes.C, meshes['UA' + i], s),
+      // radios de choque apenas menores que la manga en reposo: si fueran mayores, la tela vibra entre el choque y su largo
+      colliders: [[meshes['UA' + i], 'UA' + i, .004], [meshes['FA' + i], 'FA' + i, .012], [C.C, 'C', .012]],
+      boneOf: u => u < .53 ? meshes['UA' + i] : meshes['FA' + i],
+      dev: .6, stiff: 1, bend: .35, damping: .9,
     }));
   }
   return meshes;
 }
 
-// ---------- hombro con skinning de dos huesos ----------
-// Tubo desde la sisa (aro vertical sobre el costado del torso) que gira sobre el hombro y baja un poco por el brazo.
-// Cada vértice mezcla la transformación del torso y la del brazo según qué tan lejos está de la sisa,
-// así la tela se estira de forma continua y nunca deja ver la articulación.
-function makeShoulder(scene, mat, torso, arm, s) {
-  const R = 16, ROWS = 9, U_END = .4;
-  const rest = [], w = [];
-  for (let r = 0; r <= ROWS; r++) for (let k = 0; k <= R; k++) {
-    const u = U_END * r / ROWS;
-    rest.push(sleeveRing(s, u, k / R * Math.PI * 2));
-    w.push(THREE.MathUtils.smoothstep(u, .05, .3));
-  }
-  const N = rest.length, pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), idx = [];
-  for (let r = 0; r <= ROWS; r++) for (let k = 0; k <= R; k++) {
-    const i = r * (R + 1) + k; uv[i * 2] = k / R * .55 / GI_TS; uv[i * 2 + 1] = r / ROWS * .2 / GI_TS;
-    if (r < ROWS && k < R) idx.push(i, i + R + 1, i + 1, i + 1, i + R + 1, i + R + 2);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
-  const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
-  // cada vértice gira alrededor de la articulación del hombro (la misma ancla del joint de Rapier en index.html:
-  // torso (±.24, .14, 0) ↔ brazo (0, .155, 0)) con la rotación interpolada entre torso y brazo. Así conserva su
-  // distancia a la articulación y el hombro no colapsa cuando el brazo sube (el problema del skinning lineal).
+// ---------- hombro: rotación sobre la articulación ----------
+// Las filas de la sisa y el hombro giran alrededor de la articulación (la misma ancla del joint de Rapier en
+// index.html: torso (±.24, .14, 0) ↔ brazo (0, .155, 0)) con la rotación interpolada entre torso y brazo.
+// Cada punto conserva su distancia a la articulación, así el hombro no colapsa cuando el brazo sube.
+function shoulderSkin(torso, arm, s) {
   const JT = new V3(s * .24, .14, 0), JA = new V3(0, .155, 0);
-  const off = rest.map(v => v.clone().sub(JT));
-  const jt = new V3(), ja = new V3(), q = new THREE.Quaternion(), qa = new THREE.Quaternion(), p = new V3();
-  let qBind = null; // diferencia de rotación torso→brazo en reposo (identidad si arrancan alineados)
+  const jt = new V3(), ja = new V3(), q = new THREE.Quaternion(), qa = new THREE.Quaternion();
+  let qBind = null;
   return {
-    wrongSide: () => 0,
-    step() {
+    prepare() {
       torso.updateMatrixWorld(); arm.updateMatrixWorld();
       if (!qBind) qBind = torso.quaternion.clone().invert().multiply(arm.quaternion).invert();
       jt.copy(JT).applyMatrix4(torso.matrixWorld); ja.copy(JA).applyMatrix4(arm.matrixWorld);
       qa.copy(arm.quaternion).multiply(qBind);
-      for (let i = 0; i < N; i++) {
-        q.copy(torso.quaternion).slerp(qa, w[i]);
-        p.copy(off[i]).applyQuaternion(q);
-        pos[i * 3] = p.x + jt.x + (ja.x - jt.x) * w[i]; pos[i * 3 + 1] = p.y + jt.y + (ja.y - jt.y) * w[i]; pos[i * 3 + 2] = p.z + jt.z + (ja.z - jt.z) * w[i];
-      }
-      geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+    },
+    // p: punto en reposo (marco del torso) · u: posición a lo largo de la manga
+    at(p, u, out) {
+      const w = THREE.MathUtils.smoothstep(u, .05, .25);
+      q.copy(torso.quaternion).slerp(qa, w);
+      return out.copy(p).sub(JT).applyQuaternion(q).add(jt).addScaledVector(ja.clone().sub(jt), w);
     },
   };
 }
 
 // ---------- tela tubular (verlet + restricciones de distancia) ----------
+// pinRows filas de arriba son cinemáticas (cosidas al anchor o movidas por pinTarget); el resto se simula.
 function makeTube(scene, mat, o) {
-  const R = o.radial, ROWS = o.rows, N = R * (ROWS + 1);
+  const R = o.radial, ROWS = o.rows, N = R * (ROWS + 1), PR = o.pinRows ?? 1, P0 = PR * R;
   const rest = [], pos = new Float32Array(N * 3), prev = new Float32Array(N * 3), w = new Float32Array(N);
   for (let r = 0; r <= ROWS; r++) for (let k = 0; k < R; k++) {
-    const u = r / ROWS, a = k / R * Math.PI * 2;
-    rest.push(o.ring(u, k, a));
-    w[r * R + k] = r === 0 ? 0 : 1;   // fila de arriba cosida al cuerpo
+    rest.push(o.ring(r / ROWS, k, k / R * Math.PI * 2));
+    w[r * R + k] = r < PR ? 0 : 1;
   }
   // restricciones: anillo, vertical, diagonales (corte) y salteadas (flexión)
   const cons = [];
@@ -383,13 +364,17 @@ function makeTube(scene, mat, o) {
   }
   const C = new Float32Array(cons);
 
-  // malla: una columna extra para cerrar la costura con UVs continuos
+  // malla: una columna extra para cerrar la costura con UVs continuos (en metros, a lo largo de la tela)
   const VN = (R + 1) * (ROWS + 1);
   const gpos = new Float32Array(VN * 3), uv = new Float32Array(VN * 2), idx = [];
-  const circ = rest[R >> 1].distanceTo(rest[0]) * Math.PI, len = rest[0].distanceTo(rest[ROWS * R]);
-  for (let r = 0; r <= ROWS; r++) for (let k = 0; k <= R; k++) {
-    const vi = r * (R + 1) + k; uv[vi * 2] = k / R * circ / o.ts; uv[vi * 2 + 1] = (1 - r / ROWS) * len / o.ts;
-    if (r < ROWS && k < R) { const a = vi, b = vi + 1, c = vi + R + 1, d = vi + R + 2; idx.push(a, c, b, b, c, d); }
+  const circ = rest[R >> 1].distanceTo(rest[0]) * Math.PI;
+  let along = 0;
+  for (let r = 0; r <= ROWS; r++) {
+    if (r) { const a = new V3(), b = new V3(); for (let k = 0; k < R; k++) { a.add(rest[(r - 1) * R + k]); b.add(rest[r * R + k]); } along += a.distanceTo(b) / R; }
+    for (let k = 0; k <= R; k++) {
+      const vi = r * (R + 1) + k; uv[vi * 2] = k / R * circ / o.ts; uv[vi * 2 + 1] = -along / o.ts;
+      if (r < ROWS && k < R) { const a = vi, b = vi + 1, c = vi + R + 1, d = vi + R + 2; idx.push(a, c, b, b, c, d); }
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(gpos, 3));
@@ -399,44 +384,31 @@ function makeTube(scene, mat, o) {
   mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
   scene.add(mesh);
 
-  const tmp = new V3(), pinPrev = new Float32Array(R * 3), pinCur = new Float32Array(R * 3);
+  const tmp = new V3(), pinPrev = new Float32Array(P0 * 3), pinCur = new Float32Array(P0 * 3);
   const caps = o.colliders.map(([g, name, pad]) => ({ g, h: CAPS[name].h, r: CAPS[name].r + pad, a: new V3(), b: new V3() }));
-  // "casa" de cada partícula: un punto pegado al hueso de su fila (rota con el muslo, la canilla, el brazo...).
-  // La partícula puede alejarse de su casa menos que el radio del tubo, así que nunca cruza al otro lado
+  // "casa" de cada partícula: un punto pegado al hueso de su fila (pelvis, muslo, canilla, brazo, antebrazo).
+  // La partícula puede alejarse de su casa menos que su distancia al eje, así que nunca cruza al otro lado
   // del miembro: la tela no puede quedar afuera de la pierna o del brazo por más vueltas que dé el cuerpo.
-  const chainW = o.chain.map(() => new V3());
-  const tubeLen = rest[0].distanceTo(rest[ROWS * R]);
-  const rowCenter = [], rowBone = [];
-  for (let r = 0; r <= ROWS; r++) {
-    const c = new V3(); for (let k = 0; k < R; k++) c.add(rest[r * R + k]); c.divideScalar(R);
-    rowCenter.push(new V3()); rowBone.push(null); 
-  }
-  const home = new Float32Array(N * 3), homeOff = new Float32Array(N * 3), maxDev = new Float32Array(N), q = new THREE.Quaternion();
+  const rowBone = [], rowLocal = [], rowCenter = [];
+  for (let r = 0; r <= ROWS; r++) { rowBone.push(o.boneOf(r / ROWS)); rowLocal.push(new V3()); rowCenter.push(new V3()); }
+  const home = new Float32Array(N * 3), homeOff = new Float32Array(N * 3), maxDev = new Float32Array(N), q = new THREE.Quaternion(), inv = new THREE.Matrix4();
+  const updateCenters = () => { for (let r = PR; r <= ROWS; r++) rowCenter[r].copy(rowLocal[r]).applyMatrix4(rowBone[r].matrixWorld); };
   const computeHomes = () => {
-    for (let i = R; i < N; i++) {
-      const r = (i / R) | 0;
-      tmp.fromArray(homeOff, i * 3).applyQuaternion(rowBone[r].quaternion).add(rowCenter[r]).toArray(home, i * 3);
-    }
+    for (let i = P0; i < N; i++) { const r = (i / R) | 0; tmp.fromArray(homeOff, i * 3).applyQuaternion(rowBone[r].quaternion).add(rowCenter[r]).toArray(home, i * 3); }
   };
-  const captureHomes = () => { // con la tela en reposo: offset de cada partícula en el marco de su hueso
-    for (let i = R; i < N; i++) {
+  const captureHomes = () => { // con la tela en reposo: centro de cada fila y offsets en el marco de su hueso
+    for (let r = PR; r <= ROWS; r++) {
+      const c = new V3(); for (let k = 0; k < R; k++) c.add(tmp.fromArray(pos, (r * R + k) * 3)); c.divideScalar(R);
+      rowCenter[r].copy(c); rowLocal[r].copy(c).applyMatrix4(inv.copy(rowBone[r].matrixWorld).invert());
+    }
+    for (let i = P0; i < N; i++) {
       const r = (i / R) | 0;
       q.copy(rowBone[r].quaternion).invert();
       tmp.fromArray(pos, i * 3).sub(rowCenter[r]).applyQuaternion(q).toArray(homeOff, i * 3);
       maxDev[i] = tmp.length() * o.dev; // menos que su distancia al eje: nunca lo cruza
     }
   };
-  const updateChain = () => {
-    o.chain.forEach(([g, p], i) => chainW[i].copy(p).applyMatrix4(g.matrixWorld));
-    let total = 0; const seg = [];
-    for (let i = 1; i < chainW.length; i++) { const l = chainW[i].distanceTo(chainW[i - 1]); seg.push(l); total += l; }
-    for (let r = 0; r <= ROWS; r++) {
-      let d = Math.min(total, r / ROWS * tubeLen), i = 0;
-      while (i < seg.length - 1 && d > seg[i]) d -= seg[i++];
-      rowCenter[r].lerpVectors(chainW[i], chainW[i + 1], Math.min(1, d / (seg[i] || 1)));
-      rowBone[r] = o.bones[i];
-    }
-  };
+  const pinTarget = (i, out) => o.pinTarget ? o.pinTarget.at(rest[i], ((i / R) | 0) / ROWS, out) : out.copy(rest[i]).applyMatrix4(o.anchor.matrixWorld);
   let ready = false;
 
   const placeRest = () => {
@@ -450,42 +422,48 @@ function makeTube(scene, mat, o) {
     geo.attributes.position.needsUpdate = true;
     geo.computeVertexNormals();
   };
+  // diagnóstico de temblor: cuánto se mueve cada partícula respecto de su casa entre frames
+  const lastPos = new Float32Array(N * 3), lastHome = new Float32Array(N * 3);
+  let jitSum = 0, jitFrames = 0;
 
   return {
     // diagnóstico: partículas del lado opuesto del hueso respecto de su casa (tela "salida" del miembro)
     wrongSide() {
       let bad = 0;
-      for (let i = R; i < N; i++) {
+      for (let i = P0; i < N; i++) {
         const r = (i / R) | 0, c = rowCenter[r], j = i * 3;
         if ((pos[j] - c.x) * (home[j] - c.x) + (pos[j + 1] - c.y) * (home[j + 1] - c.y) + (pos[j + 2] - c.z) * (home[j + 2] - c.z) < 0) bad++;
       }
       return bad;
     },
+    jitter() { const v = jitFrames ? jitSum / jitFrames : 0; jitSum = jitFrames = 0; return v; },
     step(n, h) {
       o.anchor.updateMatrixWorld();
       for (const c of caps) { c.g.updateMatrixWorld(); c.a.set(0, c.h, 0).applyMatrix4(c.g.matrixWorld); c.b.set(0, -c.h, 0).applyMatrix4(c.g.matrixWorld); }
-      for (const [g] of o.chain) g.updateMatrixWorld();
-      updateChain();
-      // posiciones de la costura en este frame; si saltó (reset del ragdoll), la tela se reubica entera
+      for (const b of rowBone) b.updateMatrixWorld();
+      if (o.pinTarget) o.pinTarget.prepare();
+      // costura en este frame; si saltó (reset del ragdoll), la tela se reubica entera
       let jump = 0;
-      for (let k = 0; k < R; k++) {
-        tmp.copy(rest[k]).applyMatrix4(o.anchor.matrixWorld);
-        if (ready) jump = Math.max(jump, Math.hypot(tmp.x - pinCur[k * 3], tmp.y - pinCur[k * 3 + 1], tmp.z - pinCur[k * 3 + 2]));
-        pinPrev[k * 3] = pinCur[k * 3]; pinPrev[k * 3 + 1] = pinCur[k * 3 + 1]; pinPrev[k * 3 + 2] = pinCur[k * 3 + 2];
-        pinCur[k * 3] = tmp.x; pinCur[k * 3 + 1] = tmp.y; pinCur[k * 3 + 2] = tmp.z;
+      for (let i = 0; i < P0; i++) {
+        pinTarget(i, tmp);
+        if (ready) jump = Math.max(jump, Math.hypot(tmp.x - pinCur[i * 3], tmp.y - pinCur[i * 3 + 1], tmp.z - pinCur[i * 3 + 2]));
+        pinPrev[i * 3] = pinCur[i * 3]; pinPrev[i * 3 + 1] = pinCur[i * 3 + 1]; pinPrev[i * 3 + 2] = pinCur[i * 3 + 2];
+        pinCur[i * 3] = tmp.x; pinCur[i * 3 + 1] = tmp.y; pinCur[i * 3 + 2] = tmp.z;
       }
       if (!ready) { placeRest(); captureHomes(); }
       else if (jump > .5) placeRest();
-      if (!ready || jump > .5) { pinPrev.set(pinCur); ready = true; }
-      computeHomes();
+      if (!ready || jump > .5) { pinPrev.set(pinCur); for (let i = 0; i < P0 * 3; i++) pos[i] = prev[i] = pinCur[i]; }
+      updateCenters(); computeHomes();
       const h2 = h * h;
       for (let s = 0; s < n; s++) {
         const f = (s + 1) / n;
         for (let i = 0; i < N; i++) {
           const j = i * 3;
           if (w[i] === 0) { for (let d = 0; d < 3; d++) { prev[j + d] = pos[j + d]; pos[j + d] = pinPrev[j + d] + (pinCur[j + d] - pinPrev[j + d]) * f; } continue; }
+          // arrastre relativo: la tela acompaña la velocidad de su hueso y solo se amortigua la diferencia
+          // (si se amortigua la velocidad absoluta, cuando el cuerpo se mueve rápido la tela flamea como con viento)
           for (let d = 0; d < 3; d++) {
-            const x = pos[j + d], v = (x - prev[j + d]) * o.damping;
+            const x = pos[j + d], vh = ready ? (home[j + d] - lastHome[j + d]) / n : 0, v = vh + (x - prev[j + d] - vh) * o.damping;
             prev[j + d] = x; pos[j + d] = x + v + (d === 1 ? -9.81 * h2 : 0);
           }
         }
@@ -501,13 +479,22 @@ function makeTube(scene, mat, o) {
           if (it % 2 === 1 || it === ITERS - 1) collide();
         }
       }
-      if (n === 0) { for (let k = 0; k < R; k++) for (let d = 0; d < 3; d++) pos[k * 3 + d] = pinCur[k * 3 + d]; collide(); }
+      if (n === 0) { for (let i = 0; i < P0 * 3; i++) pos[i] = pinCur[i]; collide(); }
+      if (ready) {
+        let sum = 0;
+        for (let i = P0 * 3; i < N * 3; i += 3) {
+          const dx = (pos[i] - lastPos[i]) - (home[i] - lastHome[i]), dy = (pos[i + 1] - lastPos[i + 1]) - (home[i + 1] - lastHome[i + 1]), dz = (pos[i + 2] - lastPos[i + 2]) - (home[i + 2] - lastHome[i + 2]);
+          sum += Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        jitSum += sum / (N - P0); jitFrames++;
+      }
+      lastPos.set(pos); lastHome.set(home); ready = true;
       writeMesh();
     },
   };
 
   function collide() {
-    for (let i = R; i < N; i++) {
+    for (let i = P0; i < N; i++) {
       const j = i * 3, mx = maxDev[i];
       for (let ci = 0; ci < caps.length; ci++) {
         const c = caps[ci], ax = c.a.x, ay = c.a.y, az = c.a.z, bx = c.b.x - ax, by = c.b.y - ay, bz = c.b.z - az;

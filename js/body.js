@@ -211,7 +211,9 @@ export function buildBody(scene, colors) {
   for (let i = 0; i < 2; i++) {
     add('TH' + i, metricUV(new THREE.CylinderGeometry(.1, .085, .46, 14), GI_TS), gi);
     add('SH' + i, metricUV(at(new THREE.CylinderGeometry(.078, .066, .3, 14), 0, .02, 0), GI_TS), gi);
-    add('SH' + i, at(new THREE.BoxGeometry(.09, .05, .22), 0, -.19, .05), skin);
+    // pie articulado en el tobillo (para poder pararse en puntas de pie)
+    const foot = add('SH' + i, at(new THREE.BoxGeometry(.09, .05, .22), 0, -.02, .05), skin);
+    foot.position.set(0, -.17, 0); meshes['SH' + i].userData.foot = foot;
   }
 
   // --- telas con física ---

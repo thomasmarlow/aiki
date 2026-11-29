@@ -11,15 +11,7 @@
   canvas { display:block; }
   #hud { position:fixed; inset:0; pointer-events:none; }
   #tl { position:absolute; top:14px; left:16px; background:var(--panel); padding:10px 14px; border-radius:10px; min-width:170px; }
-  #score { font-size:28px; font-weight:700; }
-  #combo { color:var(--accent); font-size:13px; height:16px; }
   #mode { font-size:12px; color:var(--dim); margin-top:4px; }
-  #call { position:absolute; top:16%; left:50%; transform:translateX(-50%); font-size:20px; color:#ffb4a8; text-shadow:0 2px 8px #000; opacity:0; transition:opacity .15s; }
-  #banner { position:absolute; top:24%; left:50%; transform:translate(-50%,0) scale(.96); text-align:center; opacity:0; transition:opacity .25s, transform .25s; text-shadow:0 3px 14px rgba(0,0,0,.8); }
-  #banner.on { opacity:1; transform:translate(-50%,0) scale(1); }
-  #bname { font-size:48px; font-weight:800; color:#fff6e0; }
-  #bsub { font-size:16px; color:var(--accent); margin-top:4px; }
-  #msg { position:absolute; top:36%; left:50%; transform:translateX(-50%); font-size:17px; text-shadow:0 2px 8px #000; opacity:0; transition:opacity .2s; white-space:nowrap; }
   #meter { position:absolute; bottom:46px; left:50%; transform:translateX(-50%); width:min(420px,80vw); text-align:center; opacity:0; transition:opacity .2s; }
   #meter .lbl { font-size:11px; letter-spacing:.2em; color:var(--dim); margin-bottom:4px; }
   #meter .bar { position:relative; height:12px; border-radius:6px; background:rgba(0,0,0,.55); overflow:hidden; border:1px solid rgba(255,255,255,.15); }
@@ -29,7 +21,21 @@
   #gknob { position:absolute; left:-6px; width:20px; height:6px; border-radius:3px; background:var(--accent); }
   #gauge .z { position:absolute; right:18px; font-size:10px; color:var(--dim); letter-spacing:.1em; }
   #help { position:absolute; bottom:12px; left:16px; font-size:12px; color:var(--dim); background:var(--panel); padding:6px 10px; border-radius:8px; }
-  #flash { position:fixed; inset:0; background:radial-gradient(ellipse at center, transparent 40%, rgba(200,30,40,.6)); opacity:0; pointer-events:none; transition:opacity .35s; }
+  /* ---------- repetición ---------- */
+  #replay { position:fixed; inset:0; pointer-events:none; display:none; font-family:"Shippori Mincho", Georgia, serif; color:#f3ede2; }
+  body.replaying #replay { display:block; }
+  body.replaying #hud { opacity:0; }
+  #replay .lbox { height:6vh; }
+  #replay .rtag { position:absolute; top:calc(6vh + 16px); left:max(20px, 4vw); font-size:13px; letter-spacing:.6em; color:#f3ede2; display:flex; align-items:center; gap:12px; text-shadow:0 1px 8px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.7); }
+  #replay .rtag i { width:8px; height:8px; border-radius:50%; background:#b8322a; box-shadow:0 0 10px rgba(184,50,42,.6); }
+  #replay .rtag i.paused { background:rgba(243,237,226,.5); box-shadow:none; }
+  #replay .rbar { position:absolute; left:max(20px, 4vw); right:max(20px, 4vw); bottom:calc(6vh + 22px); }
+  #replay .rtrack { position:relative; height:2px; background:rgba(243,237,226,.2); }
+  #rfill { position:absolute; left:0; top:0; bottom:0; width:0; background:rgba(243,237,226,.75); }
+  #rhead { position:absolute; top:50%; width:10px; height:10px; margin:-5px 0 0 -5px; border-radius:50%; background:#f3ede2; left:0; }
+  #replay .rinfo { display:flex; gap:22px; margin-top:12px; font-size:13px; letter-spacing:.15em; color:rgba(243,237,226,.8); text-shadow:0 1px 6px rgba(0,0,0,.8); }
+  #replay .rinfo span:first-child { min-width:5.5em; }
+  #replay .rhelp { position:absolute; left:0; right:0; bottom:calc(3vh - 7px); text-align:center; font-size:11px; letter-spacing:.15em; color:rgba(243,237,226,.6); }
   /* ---------- menú ---------- */
   #overlay { position:fixed; inset:0; z-index:10; overflow:hidden; font-family:"Shippori Mincho", "Hiragino Mincho ProN", Georgia, serif;
     background:linear-gradient(90deg, rgba(6,5,4,.82) 0%, rgba(6,5,4,.6) 40%, rgba(6,5,4,.15) 62%, rgba(6,5,4,0) 78%),
@@ -96,10 +102,7 @@
 </head>
 <body class="menu">
 <div id="hud">
-  <div id="tl"><div id="score">0</div><div id="combo"></div><div id="mode"></div></div>
-  <div id="call"></div>
-  <div id="banner"><div id="bname"></div><div id="bsub"></div></div>
-  <div id="msg"></div>
+  <div id="tl"><div id="mode"></div></div>
   <div id="meter">
     <div class="lbl">DESEQUILIBRIO DE UKE</div>
     <div class="bar"><div id="kfill"></div></div>
@@ -111,9 +114,15 @@
     <div class="z" style="bottom:2px">gedan</div>
     <div id="gknob"></div>
   </div>
-  <div id="help"><kbd>WASD</kbd> mover · mouse ↔ girar · mouse ↕ manos · click izq: cerrar brazos · click der: abrir brazos · ruedita: inclinarse adelante · <kbd>Shift</kbd> agacharse · <kbd>V</kbd> vista · <kbd>1</kbd> shomen <kbd>2</kbd> tsuki <kbd>3</kbd> katate-dori <kbd>4</kbd> yokomen <kbd>5</kbd> katadori <kbd>6</kbd> ryotekubidori <kbd>7</kbd> ushiro ryotekubidori <kbd>8</kbd> ushiro ryokatadori <kbd>9</kbd> morote-dori <kbd>0</kbd> al azar · <kbd>E</kbd> lado del ataque · <kbd>U</kbd> cantidad de ukes · <kbd>R</kbd> reponer ukes · <kbd>Esc</kbd> pausa</div>
+  <div id="help"><kbd>WASD</kbd> mover · mouse ↔ girar · mouse ↕ manos · click izq: cerrar brazos · click der: abrir brazos · ruedita: inclinarse adelante · <kbd>Shift</kbd> agacharse · <kbd>Espacio</kbd> retener · <kbd>V</kbd> vista · <kbd>P</kbd> repetición · <kbd>M</kbd> sonido · <kbd>1</kbd> shomen <kbd>2</kbd> tsuki <kbd>3</kbd> katate-dori <kbd>4</kbd> yokomen <kbd>5</kbd> katadori <kbd>6</kbd> ryotekubidori <kbd>7</kbd> ushiro ryotekubidori <kbd>8</kbd> ushiro ryokatadori <kbd>9</kbd> morote-dori <kbd>0</kbd> al azar · <kbd>E</kbd> lado del ataque · <kbd>U</kbd> cantidad de ukes · <kbd>R</kbd> reponer ukes · <kbd>Esc</kbd> pausa</div>
 </div>
-<div id="flash"></div>
+<div id="replay">
+  <div class="lbox t"></div><div class="lbox b"></div>
+  <div class="rtag"><i id="rdot"></i>REPETICIÓN</div>
+  <div class="rbar"><div class="rtrack"><div id="rfill"></div><div id="rhead"></div></div>
+    <div class="rinfo"><span id="rtime"></span><span id="rspeed"></span><span id="rcam"></span></div></div>
+  <div class="rhelp">espacio pausa · ← → mover · ↑ ↓ velocidad · , . cuadro a cuadro · mouse girar · ruedita acercar · V cámara · P o Esc salir</div>
+</div>
 <div id="overlay" class="boot">
   <div id="fade"></div>
   <div class="lbox t"></div><div class="lbox b"></div>
@@ -125,6 +134,9 @@
       <button class="it" data-a="ukes">Ukes <span class="val"><i data-d="-1">‹</i><b id="vUkes"></b><i data-d="1">›</i></span></button>
       <button class="it" data-a="atk">Ataque <span class="val"><i data-d="-1">‹</i><b id="vAtk"></b><i data-d="1">›</i></span></button>
       <button class="it" data-a="side">Mano <span class="val"><i data-d="-1">‹</i><b id="vSide"></b><i data-d="1">›</i></span></button>
+      <button class="it" data-a="sound">Sonido <span class="val"><i data-d="-1">‹</i><b id="vSound"></b><i data-d="1">›</i></span></button>
+      <button class="it" data-a="vamb">Fondo <span class="val"><i data-d="-1">‹</i><b id="vAmb"></b><i data-d="1">›</i></span></button>
+      <button class="it" data-a="vsfx">Efectos <span class="val"><i data-d="-1">‹</i><b id="vSfx"></b><i data-d="1">›</i></span></button>
       <button class="it" data-a="help">Controles</button>
     </nav>
   </div>
@@ -143,6 +155,9 @@
       <tr><td>Ruedita del mouse mantenida</td><td>inclinar el torso hacia adelante (las manos lo acompañan)</td></tr>
       <tr><td><kbd>U</kbd></td><td>cantidad de ukes (1 a 4). Atacan de a uno; los demás esperan repartidos alrededor tuyo</td></tr>
       <tr><td><kbd>Shift</kbd></td><td>agacharse (bajar la cadera; las manos bajan con vos)</td></tr>
+      <tr><td><kbd>Espacio</kbd> mantenido</td><td>retención. Si la barra está apretada al empezar una proyección, uke hace ukemi de ikkyo: va al piso boca abajo, con la otra mano al piso, y queda retenido. En el piso intenta levantarse todo el tiempo: con la barra y tus manos totalmente abajo no puede; si subís apenas las manos, se levanta sin soltar el atari. Soltar la barra no corta el atari (salvo en la retención de ikkyo, donde se suelta todo): se pierde al terminar una caída si en ese momento la barra no está apretada</td></tr>
+      <tr><td><kbd>P</kbd></td><td>repetición de los últimos 30 segundos: pausa, velocidad, cuadro a cuadro y cámara libre alrededor</td></tr>
+      <tr><td><kbd>M</kbd></td><td>apagar / prender el sonido</td></tr>
       <tr><td><kbd>V</kbd></td><td>cambiar de cámara: cerca, abierta, lateral y alta (siempre en 3ª persona)</td></tr>
       <tr><td><kbd>1</kbd>–<kbd>9</kbd> · <kbd>0</kbd> · <kbd>E</kbd></td><td>tipo de ataque: 1 shomen, 2 tsuki, 3 katate-dori, 4 yokomen, 5 katadori, 6 ryotekubidori, 7 ushiro ryotekubidori, 8 ushiro ryokatadori, 9 morote-dori, 0 al azar · mano con la que ataca uke (al azar → derecha → izquierda)</td></tr>
     </table>
@@ -162,7 +177,8 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildDojo } from './js/dojo.js';
 import { createCamRig } from './js/camera.js';
-import { buildBody, stepCloth, removeBody } from './js/body.js';
+import { buildBody, stepCloth, removeBody } from './js/body.js?v=2';
+import { sfx } from './js/audio.js?v=2';
 
 // ---------- utils ----------
 const V3 = THREE.Vector3, Quat = THREE.Quaternion;
@@ -288,6 +304,18 @@ function resetRagdoll(R, x, z, yaw) {
   }
   R.bal = 1; R.yawDes = yaw;
 }
+// puntas de pie: el pie (colisionador y malla) gira en el tobillo, la punta baja y el talón sube
+const ANKLE = new V3(0, -.17, 0), FOOT_OFF = new V3(0, -.02, .05), X_AXIS = new V3(1, 0, 0);
+function setTiptoe(R, a) {
+  if (Math.abs((R.tiptoe || 0) - a) < .01) return;
+  R.tiptoe = a;
+  const q = new Quat().setFromAxisAngle(X_AXIS, a), off = FOOT_OFF.clone().applyQuaternion(q).add(ANKLE);
+  for (let i = 0; i < 2; i++) {
+    const c = R.cols['SH' + i][1];
+    c.setTranslationWrtParent({ x: off.x, y: off.y, z: off.z }); c.setRotationWrtParent({ x: q.x, y: q.y, z: q.z, w: q.w });
+    const f = R.meshes['SH' + i].userData.foot; if (f) f.rotation.x = a;
+  }
+}
 function syncMeshes(R) {
   for (const n of NAMES) {
     const b = R.bodies[n], t = b.translation(), q = b.rotation();
@@ -337,7 +365,11 @@ function measure(R) {
   const base = fpos(0).clone().add(fpos(1)).multiplyScalar(.5);
   // al caminar el centro de masa va algo adelante de la base: se descuenta una parte de la velocidad propia
   // punto de captura respecto de la base: si se va lejos, el cuerpo ya no puede atajarse con un paso
-  const vL = LV(B.L), ox = com.x + vL.x * CAPTURE_T - base.x, oz = com.z + vL.z * CAPTURE_T - base.z;
+  // si uke se está moviendo a propósito (rodeando a tori ya tomado), esa velocidad buscada no cuenta como desequilibrio
+  // (sólo lo que de verdad avanza en esa dirección: si algo lo frena, no se inventa un desequilibrio para atrás)
+  const vL = LV(B.L);
+  if (R.ownV) { const ol = R.ownV.length(); if (ol > 1e-3) { const dir = R.ownV.clone().divideScalar(ol); vL.addScaledVector(dir, -clamp(vL.dot(dir), 0, ol)); } }
+  const ox = com.x + vL.x * CAPTURE_T - base.x, oz = com.z + vL.z * CAPTURE_T - base.z;
   R.danger = Math.max(tiltC / .45, Math.hypot(ox, oz) / .36, tiltL / .5);
   R.tiltC = tiltC;
   return { com, pL, upL, ex: com.x - pL.x, ez: com.z - pL.z };
@@ -399,7 +431,7 @@ function stepFeet(R, h, com, vCom, yaw, vRef) {
     if (d.length() > reach) tgt.copy(other).addScaledVector(d, reach / d.length()).setY(.05);
     keepSide(i, tgt, other, yaw);
     f.swing.to.lerp(tgt, .3);
-    if (f.swing.t >= f.swing.dur) { f.pos.copy(f.swing.to); f.swing = null; R.lastStep = i; R.sinceStep = 0; }
+    if (f.swing.t >= f.swing.dur) { const sv = f.swing.from.distanceTo(f.swing.to) / f.swing.dur; f.pos.copy(f.swing.to); f.swing = null; R.lastStep = i; R.sinceStep = 0; sfx.step(f.pos, clamp(sv / 1.6, 0, 1.5), R === T ? .8 : 1); }
   }
   R.sinceStep = (R.sinceStep || 0) + h;
   if (!F[0].swing && !F[1].swing && R.sinceStep > .03) {
@@ -571,12 +603,14 @@ function removeUke() {
 }
 const resetPose = (x, z, yaw) => { resetRagdoll(U, x, z, yaw); U.bal = 1; U.graceT = 1.2; U.ukemiT = 0; };
 const chestPt = local => worldPt(U.bodies.C, local);
+const FACE = new V3(0, .33, .09); // cara de uke respecto del pecho
+const GUARD_FROM = new Set(['recover', 'approach', 'windup', 'strike', 'grab']);
 const toLocalC = w => { const b = U.bodies.C, t = b.translation(), r = b.rotation(); return new V3(w.x - t.x, w.y - t.y, w.z - t.z).applyQuaternion(new Quat(r.x, r.y, r.z, r.w).invert()); };
 for (let k = 0; k < 3; k++) addUke();
 
 // tori: intención del jugador (posición, velocidad, giro, manos) que el cuerpo físico sigue
 const tori = {
-  pos: new V3(0, 0, -1.5), yaw: 0, vel: new V3(), h: .35, crouch: 0, grip: 0, bow: 0, mouseDown: false,
+  pos: new V3(0, 0, -1.5), yaw: 0, vel: new V3(), h: .35, crouch: 0, grip: 0, bow: 0, mouseDown: false, hold: false,
   handW: [new V3(), new V3()], body: new V3(0, 0, -1.5),
 };
 function toriHandTarget(i, out) {
@@ -639,9 +673,17 @@ function updateUkePosture(dt) {
   U.pitchL0 = lerp(GUARD.pitchL, UPRIGHT.pitchL, k);
   U.pitchC0 = lerp(GUARD.pitchC, UPRIGHT.pitchC, k);
   U.waistBend = lerp(GUARD.waist, UPRIGHT.waist, k);
+  if (U.state === 'musubi') {
+    // desde abajo: no puede pararse del todo, flexiona mucho las rodillas y se inclina adelante
+    const dn = (U.cdn || 0) * (U.shoulderOnly ? .45 + .55 * tori.crouch : 1), cr = tori.crouch; // si tori además se agacha (Shift), uke baja todavía más; tomado del hombro baja menos (no llegaría)
+    U.pelvisH -= (.32 + .2 * cr) * dn; U.pitchL0 += (.26 + .06 * cr) * dn; U.pitchC0 += (.24 + .06 * cr) * dn; U.waistBend += .14 * dn;
+    // desde arriba: en puntas de pie, cargando el peso sobre las manos de tori
+    const up = U.cup || 0; U.pelvisH += .13 * up; U.pitchL0 -= .04 * up; U.pitchC0 += .12 * up;
+  }
 }
 function controlUke(h) {
   updateUkePosture(h);
+  setTiptoe(U, U.state === 'musubi' ? .55 * smooth(clamp((U.cup || 0) * 1.3, 0, 1)) : 0); // tomado desde arriba: en puntas de pie
   const m = measure(U);
   if (U.state === 'getup') {
     // levantada en dos tiempos: se recoge y apoya (rodilla/manos), y después sube fluido a la guardia
@@ -650,15 +692,39 @@ function controlUke(h) {
     U.pelvisH = lerp(.5, GUARD.pelvisH, k); U.waistBend = lerp(.35, GUARD.waist, k);
   } else if (U.state !== 'fallen') {
     U.graceT = Math.max(0, U.graceT - h);
-    const grace = U.state === 'strike' || U.state === 'grab' || U.graceT > 0;
+    const selfWalk = !U.conn && (U.state === 'recover' || U.state === 'approach' || U.state === 'guard');
+    // a medio ataque uke no se cae por su propio impulso… salvo que ya haya atari: ahí se lo puede proyectar
+    const grace = (!U.conn && (U.state === 'strike' || U.state === 'grab')) || U.graceT > 0 || selfWalk;
     // uke aguanta: pierde equilibrio sólo con desequilibrio sostenido; si es enorme, cae enseguida
-    if (U.danger > 1 && !grace) U.bal -= h * (1.1 + 6 * (U.danger - 1));
+    // rodeando a tori ya tomado, el propio impulso y el brazo de tori que lo frena ya lo inclinan: hace falta más para tirarlo
+    const thr = U.ownV && (U.state === 'circle' || U.state === 'grab') ? 1.9 : 1; // desde arriba es más fácil de proyectar porque tiene menos fuerza (ver b)
+    if (U.danger > thr && !grace) U.bal -= h * (1.1 + 6 * (U.danger - thr));
     else U.bal = Math.min(1, U.bal + h * .8);
-    if (!grace && U.danger > 1.9) U.bal = 0;
+    if (!grace && U.danger > thr + .9) U.bal = 0;
     if (U.bal <= 0) { U.bal = 0; fall(m); }
   }
   const fallen = U.state === 'fallen';
-  const b = fallen || U.rolling ? 0 : U.state === 'getup' ? U.bal : .85 + .15 * U.bal; // mantiene casi toda su fuerza mientras pelea
+  const upC = U.state === 'musubi' ? (U.cup || 0) : 0;
+  const b = (fallen || U.rolling ? 0 : U.state === 'getup' ? U.bal : .85 + .15 * U.bal) * (1 - .35 * upC); // mantiene casi toda su fuerza mientras pelea
+  // centro tomado: desde arriba los codos de uke quedan por encima de sus manos (empuja hacia abajo sobre los brazos de tori);
+  // desde abajo quedan por debajo (empuja hacia arriba, codos cerrados)
+  const dnC = U.state === 'musubi' ? (U.cdn || 0) : 0;
+  if (upC > .02 || dnC > .02) for (const i of linkedArms()) {
+    const UA = U.bodies['UA' + i], el = worldPt(UA, new V3(0, -.155, 0)), sh = worldPt(U.bodies.C, SHOULDER[i]);
+    const hp = worldPt(U.bodies['FA' + i], HAND), c = P(U.bodies.C);
+    // el codo busca quedar ~15 cm por encima de la mano y abierto (desde arriba) o ~15 cm por debajo y cerrado (desde abajo)
+    const out = new V3(i === 0 ? -1 : 1, 0, 0).applyQuaternion(Q(U.bodies.C)).setY(0); if (out.lengthSq() > 1e-6) out.normalize(); // hacia su propio costado
+    const k = upC >= dnC ? upC : dnC, dy = upC >= dnC ? .15 : -.15;
+    const fy = clamp(1400 * (hp.y + dy - el.y) - 30 * ptVel(UA, el).y, upC >= dnC ? -60 : -420, upC >= dnC ? 520 : 60);
+    const F = new V3(0, fy, 0).addScaledVector(out, upC >= dnC ? (el.y < hp.y ? 260 : 150) : -40).multiplyScalar(k); // desde arriba, codos abiertos hacia los lados
+    // desde abajo, el codo siempre queda delante de uke (uke detrás de su propio codo): al menos ~20 cm por delante del pecho
+    if (dnC > upC) {
+      const fw = new V3(0, 0, 1).applyQuaternion(Q(U.bodies.C)).setY(0); if (fw.lengthSq() > 1e-6) fw.normalize();
+      const ahead = (el.x - c.x) * fw.x + (el.z - c.z) * fw.z;
+      F.addScaledVector(fw, clamp(1500 * (.2 - ahead) - 25 * ptVel(UA, el).dot(fw), 0, 380) * dnC);
+    }
+    impAt(UA, F, el, h); impAt(U.bodies.C, F.clone().negate(), sh, h);
+  }
   if (b > 0) {
     const g = U.state === 'getup', k = g ? 2.5 : 1, yawU = bodyYaw(U.bodies.L);
     // al levantarse sube primero la cadera (rodillas debajo, manos en el piso) y el torso se endereza después
@@ -753,7 +819,9 @@ function applyLink(c, h, primary) {
   torq(UB, Ta, h); torq(TB, Ta.clone().multiplyScalar(-.25), h);
   c.align = Math.acos(clamp(Math.abs(au.dot(at)), 0, 1));
   c.stretch = d.length();
-  c.stretchT = c.stretch > (rolling ? .65 : .36) ? c.stretchT + h : 0;
+  // levantándose unido, uke sube mientras tori lo sostiene: eso no es un tirón
+  c.stretchT = c.stretch > (rolling ? .65 : U.state === 'getup' ? .6 : .36) ? c.stretchT + h : 0;
+  if (tori.hold) { c.stretchT = 0; c.forceT = 0; return; } // retención: el atari se mantiene pase lo que pase
   if (!primary) { if (c.stretchT > .2) dropLink(c); return; } // una segunda mano que se suelta no corta todo
   if (c.stretchT > .2) release('Tirón brusco: se cortó la conexión', true);
   else { c.forceT = c.F > 880 ? (c.forceT || 0) + h : 0; if (c.forceT > 1.5) release('Forzaste contra uke: se perdió la conexión', true); }
@@ -773,18 +841,21 @@ const ATK = {
     grabs: A => [{ arm: A, tb: 'C', tl: new V3(SHOULDER[1 - A].x * .8, .1, .13) }] },
   ryote: { key: 'ryote', label: 'Ryote-dori', dur: .5, wind: new V3(-.18, -.2, .42),
     grabs: () => [{ arm: 0, tb: 'FA1', tl: new V3(0, -.15, 0) }, { arm: 1, tb: 'FA0', tl: new V3(0, -.15, 0) }] },
-  // morote-dori: las dos manos de uke toman un mismo antebrazo de tori (una cerca de la muñeca, la otra más arriba)
+  // morote-dori: las dos manos de uke toman un mismo antebrazo de tori. Siempre la mano de uke del mismo lado que ese brazo
+  // va cerca de la mano de tori y la otra cerca del codo (brazo derecho de tori: derecha de uke a la mano, izquierda al codo)
   morote: { key: 'morote', label: 'Morote-dori', dur: .5, wind: new V3(-.12, -.18, .42), single: true, reach: .14,
-    grabs: A => [{ arm: A, tb: 'FA' + (1 - A), tl: new V3(0, -.13, 0) }, { arm: 1 - A, tb: 'FA' + (1 - A), tl: new V3(0, .06, 0) }] },
+    grabs: A => [{ arm: 1 - A, tb: 'FA' + (1 - A), tl: new V3(0, -.13, 0) }, { arm: A, tb: 'FA' + (1 - A), tl: new V3(0, .06, 0) }] },
   ushiroTekubi: { key: 'ushiroTekubi', label: 'Ushiro ryotekubi-dori', dur: .45, wind: new V3(-.2, -.25, .4), behind: true, reach: .3,
-    grabs: () => [{ arm: 0, tb: 'FA0', tl: new V3(0, -.15, 0) }, { arm: 1, tb: 'FA1', tl: new V3(0, -.15, 0) }] },
+    grabs: () => [{ arm: 0, tb: 'FA0', tl: new V3(0, -.15, 0) }, { arm: 1, tb: 'FA1', tl: new V3(0, -.15, 0) }],
+    first: A => [{ arm: A, tb: 'FA' + A, tl: new V3(0, -.15, 0) }] }, // ai hanmi katate-dori
   ushiroKata: { key: 'ushiroKata', label: 'Ushiro ryokata-dori', dur: .45, wind: new V3(-.2, .1, .4), behind: true, reach: .2,
-    grabs: () => [{ arm: 0, tb: 'C', tl: new V3(SHOULDER[0].x * .8, .14, -.1) }, { arm: 1, tb: 'C', tl: new V3(SHOULDER[1].x * .8, .14, -.1) }] },
+    grabs: () => [{ arm: 0, tb: 'C', tl: new V3(SHOULDER[0].x * .8, .14, -.1) }, { arm: 1, tb: 'C', tl: new V3(SHOULDER[1].x * .8, .14, -.1) }],
+    first: A => [{ arm: A, tb: 'C', tl: new V3(SHOULDER[A].x * .8, .14, .1) }] }, // katadori cruzado (ai hanmi)
 };
 const ATK_KEYS = Object.keys(ATK);
-let atkMode = 'random', sideMode = 'random', score = 0, combo = 0, timeScale = 1;
+let atkMode = 'random', sideMode = 'random', timeScale = 1;
 const SIDE_LABEL = { random: 'lado al azar', right: 'mano derecha', left: 'mano izquierda' };
-function setState(s) { U.state = s; U.t = 0; U.rolling = false; U.vMax = 2.6; U.fScale = 1.2; U.stepSlow = 1; U.reach = .75; }
+function setState(s) { if (s !== 'fallen') U.ikkyo = null; U.state = s; U.t = 0; U.rolling = false; U.vMax = 2.6; U.fScale = 1.2; U.stepSlow = 1; U.reach = .75; }
 function idleArms(k = 90, cap = 150) {
   for (let i = 0; i < 2; i++) { U.handT[i] = chestPt(IDLE[i]); U.armK[i] = k; U.armMax[i] = cap; }
 }
@@ -863,6 +934,40 @@ function relinkOthers() {
   const me = U;
   for (const u of UKES) if (u !== me && u.conn) withUke(u, () => { for (const x of allLinks()) linkGroups(x, true); });
 }
+// ikkyo: tori lleva una mano a la muñeca y la otra al codo del brazo protagonista de uke; uke suelta lo que tenía
+// con la otra mano para apoyarla en el piso. Los agarres nuevos se forman cuando cada mano de tori llega.
+function ikkyoGrips(dt) {
+  const k = U.ikkyo; k.t += dt;
+  const wristL = { ub: 'FA' + k.P, ul: HAND.clone().setY(-.14), tb: 'FA' + k.W, tl: HAND.clone(), behind: false, ikkyo: 'wrist', alignK: 0 };
+  const elbowL = { ub: 'UA' + k.P, ul: new V3(0, -.12, 0), tb: 'FA' + k.E, tl: HAND.clone(), behind: false, ikkyo: 'elbow', alignK: 0 };
+  const has = tag => allLinks().some(l => l.ikkyo === tag);
+  // si tori suelta la barra durante la retención de ikkyo, se sueltan todos los agarres: uke queda libre y se levanta
+  if (!tori.hold) { if (U.fall) U.fall.connGround = true; release(); U.ikkyo = null; return; }
+  const wp = worldPt(U.bodies['FA' + k.P], wristL.ul), ep = worldPt(U.bodies['UA' + k.P], elbowL.ul);
+  k.reach[k.W] = has('wrist') ? null : wp; k.reach[k.E] = has('elbow') ? null : ep;
+  if (k.t > 2.5) { k.reach = [null, null]; return; }
+  // tori toma apenas tiene la mano cerca: es tori el que sostiene el brazo de uke en alto (la unión lo lleva hacia su mano)
+  for (const [L, pt, j] of [[wristL, wp, k.W], [elbowL, ep, k.E]]) if (!has(L.ikkyo) && tori.handW[j].distanceTo(pt) < .6) addLink(L);
+  // se sueltan los agarres que estorban: la otra mano de uke (al piso) y lo que retenga la mano de tori que va al codo
+  for (const l of allLinks()) {
+    if (!U.conn) break;
+    if (l.ikkyo) continue;
+    const otherArm = (l.ub.startsWith('FA') || l.ub.startsWith('UA')) && +l.ub[2] !== k.P;
+    const blocksElbow = l.tb === 'FA' + k.E;
+    const dupWrist = has('wrist') && l.ub === 'FA' + k.P && l.tb === 'FA' + k.W; // el agarre de muñeca nuevo lo reemplaza
+    if ((otherArm || blocksElbow || dupWrist) && allLinks().length > 1) removeLink(l);
+  }
+}
+// saca un agarre cualquiera; si era el principal y hay otro, el otro pasa a ser el principal
+function removeLink(l, msg) {
+  if (l !== U.conn) { dropLink(l); return; }
+  if (!U.conn.extra.length) { release(msg); return; }
+  const old = U.conn, nx = old.extra[0];
+  linkGroups(old, false);
+  U.conn = Object.assign(nx, { extra: old.extra.slice(1), behind: old.behind, msg: old.msg });
+  for (const x of allLinks()) linkGroups(x, true);
+  relinkOthers();
+}
 function dropLink(l) {
   U.conn.extra = U.conn.extra.filter(x => x !== l);
   linkGroups(l, false);
@@ -870,13 +975,12 @@ function dropLink(l) {
   relinkOthers();
 }
 function connect(c) {
-  U.conn = { ...c, stretch: 0, stretchT: 0, F: 0, extra: [] };
+  U.conn = { ...c, stretch: 0, stretchT: 0, F: 0, extra: [] }; U.cdn = 0; U.cup = 0;
   linkGroups(U.conn, true);
   for (const n of ['L', 'C']) { const b = U.bodies[n], v = b.linvel(); b.setLinvel({ x: v.x * .4, y: v.y, z: v.z * .4 }, true); }
   if (!U.lungeDir) U.lungeDir = new V3(0, 0, 0);
   U.calmT = 0; U.graceT = .6;
   setState('musubi');
-  showMsg(c.msg || 'Atari · musubi', 1.4);
 }
 const connPoint = () => worldPt(T.bodies[U.conn.tb], U.conn.tl);
 function release(msg, breakCombo) {
@@ -884,8 +988,7 @@ function release(msg, breakCombo) {
   for (const l of allLinks()) linkGroups(l, false);
   U.conn = null; U.pending = [];
   relinkOthers();
-  if (msg) showMsg(msg, 1.8);
-  if (breakCombo) combo = 0;
+  if (msg) sfx.slip(P(U.bodies.C)); // la conexión se cortó (no por una caída): roce de tela
   if (U.state === 'musubi') setState('recover');
 }
 function fall(m) {
@@ -893,6 +996,28 @@ function fall(m) {
   U.fall = { start: P(B.C), yaw: bodyYaw(B.L), maxV: 0, conn: !!U.conn, connGround: false, settleT: 0, groundT: 0, scored: false };
   U.handT = [null, null];
   U.vDes.set(0, 0, 0);
+  // retención (barra apretada): no hay proyección, uke baja al piso sin soltarse y queda inmovilizado
+  U.rollDone = false;
+  // proyección con la barra apretada desde el principio: ukemi de ikkyo. Uke va al piso boca abajo, hacia adelante,
+  // con el brazo tomado estirado (lo sostiene tori) y la otra mano al piso para no golpearse la cabeza
+  if (tori.hold && U.conn) {
+    U.fall.pin = true; U.fall.ikkyo = true; U.pinT = 0;
+    // girando a la derecha, la mano izquierda de tori va al codo del brazo derecho de uke (y viceversa).
+    // Sin giro claro, el brazo de uke que ya está tomado. (índice 0 = derecha, 1 = izquierda, en los dos)
+    const yr = tori.yawRate || 0, la0 = linkedArms();
+    const Pa = yr < -.3 ? 0 : yr > .3 ? 1 : (la0.length ? la0[0] : 0);
+    U.ikkyo = { P: Pa, E: 1 - Pa, W: Pa, t: 0, reach: [null, null] };
+    U.fall.free = 1 - Pa; // la otra mano de uke va al piso (si tenía un agarre con ella, lo suelta)
+    const yw = bodyYaw(B.L), fwd = new V3(Math.sin(yw), 0, Math.cos(yw)), vL0 = LV(B.L), com0 = m ? m.com : P(B.L);
+    U.fall.dir = fwd.clone();
+    const w = new V3().crossVectors(UP, fwd).normalize().multiplyScalar(2.6); // gira hacia adelante: el pecho va al piso
+    for (const n of NAMES) {
+      const bd = B[n], r = P(bd).sub(com0), v = new V3(vL0.x * .3, -.2, vL0.z * .3).addScaledVector(fwd, .5).add(new V3().crossVectors(w, r));
+      bd.setLinvel({ x: v.x, y: v.y, z: v.z }, true); bd.setAngvel({ x: w.x, y: w.y, z: w.z }, true);
+    }
+    U.ukemiT = 0; U.braceT = 0; U.rollDone = true; // boca abajo: al levantarse no necesita girar
+    setState('fallen'); return;
+  }
   // salto de ukemi: uke se impulsa hacia arriba y en la dirección en que cae, y rota recogido para rodar
   const com = m ? m.com : P(B.L), vL = LV(B.L);
   const lean = UP.clone().applyQuaternion(Q(B.C)); lean.y = 0;
@@ -907,13 +1032,15 @@ function fall(m) {
     bd.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
     bd.setAngvel({ x: w.x, y: w.y, z: w.z }, true);
   }
-  U.ukemiT = .6; U.braceT = 0;
+  U.ukemiT = .6; U.braceT = 0; U.rollDone = false;
+  sfx.whoosh(com, .55, 1.3);
   U.fall.axis = axis.clone(); U.fall.spin = 0; // eje y ángulo girado del rolido
   timeScale = .8;
   setState('fallen');
 }
 function startGrab() {
-  U.pending = U.atk.grabs(U.arm);
+  // ushiro: primero toma de frente con una mano; después rodea a tori sin soltarlo (circle) y toma con la otra
+  U.pending = U.atk.behind && !U.conn ? U.atk.first(U.arm) : U.atk.grabs(U.arm);
   U.grabFrom = [0, 1].map(i => toLocalC(worldPt(U.bodies['FA' + i], HAND)));
   setState('grab');
 }
@@ -924,11 +1051,40 @@ function tryGrabs() {
     const hp = worldPt(U.bodies['FA' + g.arm], HAND), gp = worldPt(T.bodies[g.tb], g.tl);
     if (hp.distanceTo(gp) > r) continue;
     U.pending = U.pending.filter(x => x !== g);
-    const c = { ub: 'FA' + g.arm, ul: HAND.clone().setY(-.16), tb: g.tb, tl: g.tl.clone(), behind: !!U.atk.behind, msg: `Atari: ${U.atk.label}` };
-    if (!U.conn) { U.lungeDir = U.atk.behind ? new V3() : new V3(tori.body.x - P(U.bodies.L).x, 0, tori.body.z - P(U.bodies.L).z).normalize().multiplyScalar(.5); connect(c); }
-    else addLink(c);
+    const c = { ub: 'FA' + g.arm, ul: HAND.clone().setY(-.16), tb: g.tb, tl: g.tl.clone(), behind: false, msg: `Atari: ${U.atk.label}` };
+    if (!U.conn) {
+      U.lungeDir = new V3(tori.body.x - P(U.bodies.L).x, 0, tori.body.z - P(U.bodies.L).z).normalize().multiplyScalar(.5);
+      connect(c);
+      if (U.atk.behind) { U.lungeDir.set(0, 0, 0); setState('circle'); } // ya tomado: ahora rodea rápido hasta la espalda
+    } else addLink(c);
   }
-  return U.state === 'musubi' && U.t === 0;
+  // el segundo agarre del ushiro cierra el ataque: queda unido por detrás
+  if (U.state === 'grab' && U.conn && !U.pending.length) { U.conn.behind = !!U.atk.behind; for (const l of U.conn.extra) l.behind = U.conn.behind; setState('musubi'); }
+  return U.state !== 'grab' && U.t === 0;
+}
+// al cubrirse, la otra mano de uke puede sumar un segundo agarre: las dos manos en el mismo brazo (morote-dori)
+// o, si tori trae las dos manos, una en cada muñeca (ryote-dori)
+const GUARD_RYOTE = { ...ATK.ryote, reach: .22 }, GUARD_MOROTE = { ...ATK.morote, reach: .22 };
+function guardSecond(c) {
+  const ui = +c.ub[2], other = 1 - ui, jt = +c.tb[2];
+  if (!c.ub.startsWith('FA') && !c.ub.startsWith('UA')) return;
+  if (!c.tb.startsWith('FA') && !c.tb.startsWith('UA')) return;
+  // la mano libre toma lo que tenga más cerca: la otra muñeca de tori (ryote-dori) o el mismo antebrazo más arriba (morote-dori)
+  const hand = worldPt(U.bodies['FA' + other], HAND);
+  const opts = [{ arm: other, tb: 'FA' + (1 - jt), tl: new V3(0, -.15, 0), atk: GUARD_RYOTE },
+    { arm: other, tb: 'FA' + jt, tl: new V3(0, c.tb.startsWith('FA') ? .06 : -.13, 0), atk: GUARD_MOROTE }];
+  if (ui !== jt) opts.pop(); // morote-dori sólo con la mano del mismo lado cerca de la mano de tori y la otra al codo
+  for (const o of opts) o.d = hand.distanceTo(worldPt(T.bodies[o.tb], o.tl));
+  const g = opts.length > 1 && opts[1].d < opts[0].d ? opts[1] : opts[0], dh = g.d;
+  U.atk = g.atk; // un poco más de alcance: la mano ya viene cerca, cubriéndose
+  // la mano que tapaba la cara ya está ahí: toma en el mismo instante
+  if (dh < .3) { addLink({ ub: 'FA' + other, ul: HAND.clone().setY(-.16), tb: g.tb, tl: g.tl.clone(), behind: false }); return; }
+  if (dh > .7 || Math.random() < .2) return;
+  U.pending = [g];
+}
+// las manos de uke que ya están agarradas siguen yendo hacia su agarre
+function holdLinks() {
+  for (const l of allLinks()) if (l.ub.startsWith('FA')) { const i = +l.ub[2]; U.handT[i] = worldPt(T.bodies[l.tb], l.tl); U.armK[i] = 400; U.armMax[i] = 420; }
 }
 function distPointSeg(p, a, b) {
   const ab = new V3().subVectors(b, a), ap = new V3().subVectors(p, a);
@@ -940,7 +1096,8 @@ function distPointSeg(p, a, b) {
 const ATTACKING = new Set(['approach', 'windup', 'strike', 'grab', 'circle']);
 let nextAttackAt = 0, simT = 0; // simT: tiempo de juego (respeta pausa y cámara lenta)
 // el siguiente ataca cuando ningún otro está atacando ni unido a tori (lo proyectaste o se soltó)
-const someoneAttacking = () => UKES.some(u => u !== U && (ATTACKING.has(u.state) || u.state === 'musubi'));
+// de a uno al atacar; los que ya están en musubi no frenan a los demás (tori puede estar unido a varios a la vez)
+const someoneAttacking = () => UKES.some(u => u !== U && ATTACKING.has(u.state));
 // los ukes que esperan se reparten alrededor de tori: se apartan de los otros ukes cercanos
 function spread(pL, r = 1.9, cap = 1.4) {
   const v = new V3();
@@ -951,8 +1108,54 @@ function spread(pL, r = 1.9, cap = 1.4) {
   }
   return capV(v, cap);
 }
+// rodear a tori: cada uke se corre de costado (alrededor de tori) hacia el hueco más grande entre los demás,
+// y tiende a ir hacia los flancos y la espalda de tori
+// retención: tori tiene las manos totalmente abajo (al fondo del recorrido del brazo, con o sin Shift)
+const toriPinning = () => tori.hold && tori.h < .06;
+function surround(pL, dist) {
+  const tb = tori.body, rel = new V3(pL.x - tb.x, 0, pL.z - tb.z), r = rel.length() || 1;
+  const th = Math.atan2(rel.x, rel.z);
+  let w = 0;
+  for (const u of UKES) {
+    if (u === U || u.state === 'fallen' || u.state === 'getup') continue;
+    const po = P(u.bodies.L), d = wrapPi(th - Math.atan2(po.x - tb.x, po.z - tb.z));
+    w += Math.sign(d) * (Math.PI - Math.abs(d)) / Math.PI;
+  }
+  const ty = bodyYaw(T.bodies.C), front = wrapPi(th - ty); // 0 = enfrente de tori
+  w += .35 * Math.sign(front) * (1 - Math.abs(front) / Math.PI) * (UKES.length > 1 ? 1 : .6);
+  const tang = new V3(rel.z, 0, -rel.x).divideScalar(r); // sentido en que crece el ángulo
+  return tang.multiplyScalar(clamp(w * 1.1, -.7, .7) * clamp(dist / 2.5, 0, 1));
+}
+// ¿hay un uke en vuelo (proyectado, todavía en el aire o rodando rápido) entre tori y este uke? → hacia dónde alejarse
+function flyingThreat(pL) {
+  const tb = tori.body, v = new V3(pL.x - tb.x, 0, pL.z - tb.z), L = v.length();
+  if (L < 1e-3) return null; v.divideScalar(L);
+  for (const u of UKES) {
+    if (u === U || u.state !== 'fallen' || u.t > 1.6) continue;
+    const lv = LV(u.bodies.L);
+    if (!(u.ukemiT > 0 || Math.hypot(lv.x, lv.z) > 1.2)) continue; // ya aterrizó y frenó
+    const fp = P(u.bodies.L), r = new V3(fp.x - tb.x, 0, fp.z - tb.z);
+    const along = r.dot(v), lat = Math.abs(r.x * v.z - r.z * v.x);
+    if (along > -.3 && along < L + .4 && lat < 1.3) return v; // está entre tori y este uke: alejarse de tori
+  }
+  return null;
+}
 function ukeAI(dt) {
   ukeAIinner(dt);
+  // ante un uke en vuelo entre tori y él, cualquier otro uke retrocede (si iba a atacar, lo deja para después)
+  U.evadeT = Math.max(0, (U.evadeT || 0) - dt);
+  if (!U.conn && (U.state === 'recover' || U.state === 'approach' || U.state === 'windup' || U.state === 'guard')) {
+    const away = flyingThreat(P(U.bodies.L));
+    if (away) {
+      if (U.state === 'approach' || U.state === 'windup') { setState('recover'); U.graceT = Math.max(U.graceT, .4); }
+      U.evadeT = .8; U.evadeDir = away.clone();
+    }
+    // sigue retrocediendo un momento después de que el otro aterrizó
+    if (U.evadeT > 0 && U.evadeDir) { U.vDes.addScaledVector(U.evadeDir, 1.6 * Math.min(1, U.evadeT / .3)); capV(U.vDes, 1.9); }
+  }
+  U.ownV = U.conn && (U.state === 'circle' || U.state === 'grab') ? capV(U.vDes.clone().setY(0), U.vMax || 2).multiplyScalar(.85)
+    : U.state === 'musubi' && U.gyakuV ? U.gyakuV.clone().multiplyScalar(.85) : null;
+  if (U.state !== 'musubi') { U.gyakuV = null; U.gyK = 0; }
   // giro gradual: con la base ancha, los pies tienen que poder acompañar el giro
   const cur = bodyYaw(U.bodies.L), dy = wrapPi(U.yawDes - cur);
   if (U.state !== 'strike' && U.state !== 'musubi') U.yawDes = cur + clamp(dy, -.45, .45);
@@ -964,13 +1167,49 @@ function ukeAIinner(dt) {
   const dist = toT.length(), dirT = toT.clone().divideScalar(dist || 1);
   const faceT = Math.atan2(dirT.x, dirT.z);
 
+  // si una mano de tori viene hacia la cara de uke, uke se cubre con los brazos (y si la alcanza, la toma)
+  U.guardCD = Math.max(0, (U.guardCD || 0) - dt);
+  if (!U.conn && U.guardCD <= 0 && U.bal > .6 && GUARD_FROM.has(U.state)) {
+    const head = chestPt(FACE);
+    for (let j = 0; j < 2; j++) {
+      const hw = tori.handW[j], d = hw.distanceTo(head);
+      if (d > .7 || hw.y < head.y - .24) continue;
+      // lo que cuenta es que tori acerque la mano (no que uke se lance contra ella al atacar)
+      const v = ptVel(T.bodies['FA' + j], hw), toward = -v.dot(hw.clone().sub(head)) / (d || 1);
+      const attacking = U.state === 'strike' || U.state === 'grab';
+      if ((d < .6 && toward > .7) || (!attacking && d < .3)) { U.guardHand = j; U.pending = []; setState('guard'); break; }
+    }
+  }
+
   switch (U.state) {
+    case 'guard': {
+      const j = U.guardHand, hw = tori.handW[j].clone();
+      U.yawDes = faceT;
+      // medio paso atrás al principio, sin dejar de mirar a tori
+      U.vDes.copy(dirT).multiplyScalar(U.t < .3 ? -.8 : 0).add(spread(pL, 1, .8));
+      // el brazo del lado de la mano que viene sale a interceptarla por la muñeca; el otro tapa la cara
+      const A = toLocalC(hw).x < 0 ? 0 : 1, O = 1 - A;
+      const wrist = worldPt(T.bodies['FA' + j], new V3(0, -.1, 0));
+      U.handT[A] = wrist; U.armK[A] = 650; U.armMax[A] = 520;
+      // la otra mano también sube a cubrir, yendo hacia el brazo que viene (o hacia la otra mano de tori, si también viene)
+      const cover = chestPt(new V3(O === 0 ? -.07 : .07, .3, .27)), oj = 1 - j;
+      const otherNear = tori.handW[oj].distanceTo(chestPt(FACE)) < .6;
+      const meet = otherNear ? worldPt(T.bodies['FA' + oj], new V3(0, -.1, 0)) : worldPt(T.bodies['FA' + j], new V3(0, .05, 0));
+      U.handT[O] = cover.lerp(meet, .7); U.armK[O] = 600; U.armMax[O] = 480;
+      if (U.t > .06) { const c = findContact(false); if (c && !c.hit) { U.lungeDir = dirT.clone().multiplyScalar(.3); connect(c); guardSecond(c); return; } }
+      const stillNear = tori.handW[j].distanceTo(chestPt(FACE)) < .45;
+      if (U.t > (stillNear ? 1.4 : .7)) { U.guardCD = .5; U.graceT = .4; setState('recover'); }
+      break;
+    }
     case 'recover': {
       U.yawDes = faceT;
-      U.vDes.copy(dirT).multiplyScalar(clamp((dist - 3) * 1.3, -1.8, 1.8)).add(spread(pL));
+      const want = 3;
+      // hacia atrás camina más despacio que hacia adelante (de espaldas uno no corre)
+      U.vDes.copy(dirT).multiplyScalar(clamp((dist - want) * 1.3, -.9, 1.5)).add(spread(pL, 1.9, .9)).add(surround(pL, dist));
+      capV(U.vDes, 1.4);
       idleArms();
-      // de a uno: espera a que ningún otro uke esté atacando
-      if (U.t > 1.2 && Math.abs(dist - 3) < .45 && U.bal > .9 && !someoneAttacking() && simT > nextAttackAt) {
+      // de a uno: espera a que ningún otro uke esté atacando (no hace falta haber llegado a un lugar exacto)
+      if (U.t > .8 && !(U.evadeT > 0) && dist > 2 && dist < 4.2 && U.bal > .9 && !someoneAttacking() && simT > nextAttackAt) {
         nextAttackAt = simT + .7; setState('approach');
       }
       break;
@@ -986,10 +1225,7 @@ function ukeAIinner(dt) {
         const k = atkMode === 'random' ? ATK_KEYS[Math.floor(Math.random() * ATK_KEYS.length)] : atkMode;
         U.atk = ATK[k];
         U.arm = sideMode === 'right' ? 0 : sideMode === 'left' ? 1 : (Math.random() < .5 ? 0 : 1); // mano que ataca
-        const twoHands = U.atk.grabs && !U.atk.single;
-        $('call').textContent = U.atk.key === 'morote' ? `Uke: Morote-dori · a tu brazo ${U.arm === 0 ? 'izquierdo' : 'derecho'}`
-          : twoHands ? `Uke: ${U.atk.label}` : `Uke: ${U.atk.label} · ${U.arm === 0 ? 'derecha' : 'izquierda'}`;
-        setState(U.atk.behind ? 'circle' : 'windup');
+        setState('windup');
       }
       break;
     }
@@ -1002,7 +1238,7 @@ function ukeAIinner(dt) {
       const wind = U.atk.wind.clone(); wind.x *= ms;
       U.handT[A] = chestPt(IDLE[A].clone().lerp(wind, e));
       U.armK[A] = 200; U.armMax[A] = 250;
-      if (U.atk.grabs && U.atk.grabs(0).length > 1) for (let i = 0; i < 2; i++) {
+      if (U.atk.grabs && !U.atk.behind && U.atk.grabs(0).length > 1) for (let i = 0; i < 2; i++) {
         const w = U.atk.wind.clone(); w.x *= i === 0 ? 1 : -1;
         U.handT[i] = chestPt(IDLE[i].clone().lerp(w, e)); U.armK[i] = 200; U.armMax[i] = 250;
       }
@@ -1015,36 +1251,43 @@ function ukeAIinner(dt) {
         else if (U.atk.key === 'tsuki') U.T = tori.body.clone().add(new V3(0, 1.25, 0)).addScaledVector(dirT, -.12);
         else U.grabIdx = tori.handW[0].distanceTo(hw) < tori.handW[1].distanceTo(hw) ? 0 : 1;
         U.hitDone = false;
+        sfx.whoosh(hw, U.atk.dur + .15, U.atk.key === 'katate' ? .5 : 1);
         setState('strike');
       }
       break;
     }
     case 'circle': {
-      // ushiro: uke rodea a tori por un costado hasta quedar detrás de él
+      // ushiro: uke ya tomó de frente (ai hanmi) y rodea rápido a tori por ese lado, sin soltar, hasta su espalda
+      if (!U.conn) { U.graceT = .8; setState('recover'); break; }
       const tb = tori.body, ty = bodyYaw(T.bodies.C), tf = new V3(Math.sin(ty), 0, Math.cos(ty)), tr = new V3(-Math.cos(ty), 0, Math.sin(ty));
       const rel = new V3(pL.x - tb.x, 0, pL.z - tb.z);
-      if (U.t < dt * 1.5) { U.circSide = Math.sign(rel.dot(tr)) || 1; U.circV = 1.6; }
+      // rodea por el lado de la mano tomada (con la otra libre para el segundo agarre)
+      if (U.t < dt * 1.5) { const gp = connPoint(); U.circSide = Math.sign(new V3(gp.x - tb.x, 0, gp.z - tb.z).dot(tr)) || 1; U.circV = 2.6; }
       const behind = tb.clone().addScaledVector(tf, -.5);
-      // rodeo en arco: avanza tangente a un círculo alrededor de tori y, ya atrás, se acerca
       const r = rel.length() || 1, radial = rel.clone().divideScalar(r);
       const ang = Math.acos(clamp(-radial.dot(tf), -1, 1)); // 0 = justo detrás de tori
       if (ang > .45) {
         const tang = new V3(-radial.z, 0, radial.x);
-        // hacia atrás de tori; si está justo enfrente, por el costado elegido al empezar
         if (Math.abs(tang.dot(tf)) < .25 ? tang.dot(tr) * U.circSide < 0 : tang.dot(tf) > 0) tang.negate();
-        U.vDes.copy(tang).multiplyScalar(U.circV).addScaledVector(radial, clamp((1.05 - r) * 2, -.6, .6));
-      } else U.vDes.set(behind.x - pL.x, 0, behind.z - pL.z).multiplyScalar(2.5);
-      U.vMax = 1.9; U.graceT = Math.max(U.graceT, .15); // rodear es caminar a propósito, no un desequilibrio
+        U.vDes.copy(tang).multiplyScalar(U.circV).addScaledVector(radial, clamp((.85 - r) * 2.5, -.8, .8));
+      } else U.vDes.set(behind.x - pL.x, 0, behind.z - pL.z).multiplyScalar(3);
+      U.vMax = 2.8; U.fScale = 1.4; // ya tomado: si tori lo desequilibra mientras rodea, cae
       U.yawDes = faceT; idleArms();
+      // katadori: la mano se va corriendo por arriba del hombro hacia atrás a medida que uke pasa a la espalda
+      if (U.conn.tb === 'C' && U.atk.key === 'ushiroKata') U.conn.tl.z = lerp(-.1, .1, clamp(ang / Math.PI, 0, 1));
+      holdLinks();
       const dB = Math.hypot(behind.x - pL.x, behind.z - pL.z);
-      if (dB < .3 && U.t > .4) { setState('windup'); U.t = .2; }
-      else if (U.t > 4) { showMsg('Tori no dejó que uke se pusiera detrás'); U.graceT = .8; setState('recover'); }
+      if (dB < .35 && U.t > .25) {
+        U.pending = U.atk.grabs(U.arm).filter(g => g.arm !== +U.conn.ub[2]);
+        U.grabFrom = [0, 1].map(i => toLocalC(worldPt(U.bodies['FA' + i], HAND)));
+        setState('grab');
+      } else if (U.t > 3) setState('musubi'); // tori no lo dejó ponerse detrás
       break;
     }
     case 'grab': {
       const a = U.atk, e = smooth(clamp(U.t / a.dur, 0, 1));
       const tb = tori.body, ty = bodyYaw(T.bodies.C), tf = new V3(Math.sin(ty), 0, Math.cos(ty));
-      if (a.behind) { const bh = tb.clone().addScaledVector(tf, -.42); U.vDes.set(bh.x - pL.x, 0, bh.z - pL.z).multiplyScalar(4); }
+      if (a.behind && U.conn) { const bh = tb.clone().addScaledVector(tf, -.42); U.vDes.set(bh.x - pL.x, 0, bh.z - pL.z).multiplyScalar(4); }
       else U.vDes.copy(dirT).multiplyScalar(dist > .8 && U.t < a.dur ? 3.2 : 0);
       U.vMax = 3.5; U.fScale = 1.4;
       idleArms();
@@ -1052,8 +1295,10 @@ function ukeAIinner(dt) {
         const gp = worldPt(T.bodies[g.tb], g.tl);
         U.handT[g.arm] = chestPt(U.grabFrom[g.arm]).lerp(gp, e); U.armK[g.arm] = 500; U.armMax[g.arm] = 420;
       }
+      holdLinks();
       if (tryGrabs()) return;
-      if (U.t > a.dur + .6) { showMsg(a.single ? 'Uke no llegó a tomarte' : 'Uke no llegó a tomarte con las dos manos'); U.pending = []; U.graceT = .8; setState('recover'); }
+      if (U.t > a.dur + .6 && U.conn) { U.pending = []; setState('musubi'); break; }
+      if (U.t > a.dur + .6) { U.pending = []; U.graceT = .8; setState('recover'); }
       break;
     }
     case 'strike': {
@@ -1075,11 +1320,10 @@ function ukeAIinner(dt) {
       if (U.t > .04) {
         const c = findContact(a.key !== 'katate');
         if (c && c.hit) {
-          if (!U.hitDone) { U.hitDone = true; flash(); score = Math.max(0, score - 10); combo = 0; showMsg(c.head ? '¡Golpe en la cabeza! Faltó el atari (−10)' : '¡Golpe recibido! Faltó el atari (−10)'); }
+          U.hitDone = true; // golpe recibido: faltó el atari
         } else if (c && !U.hitDone) { connect(c); return; }
       }
       if (U.t > a.dur + .5) {
-        if (!U.hitDone) showMsg(a.key === 'katate' ? 'Uke no llegó a tomar la muñeca' : 'Esquivaste, pero sin contacto no hay técnica');
         U.graceT = .8;
         setState('recover');
       }
@@ -1103,19 +1347,51 @@ function ukeAIinner(dt) {
         .addScaledVector(v, clamp((dl - .6) * 2, -.8, 1.2))
         .addScaledVector(U.lungeDir, (dist > .75 ? .9 : 0) * Math.exp(-U.t / .5))
         .add(spread(pl, 1.1, 1.2)); // con varios ukes unidos, cada uno busca su lugar
+      // tomar el centro: si tori baja o sube las manos unidas, uke queda resistiendo desde abajo o desde arriba.
+      // Vale también con la barra apretada (la retención es sólo cuando uke está en el piso) y con uke tomado del hombro
+      {
+        const hl = allLinks().filter(l => l.ub.startsWith('FA') || l.ub.startsWith('UA'));
+        // de qué lado de tori es cada agarre (0/1): la mano o el brazo de ese lado, o el hombro de ese lado
+        const sideOf = l => l.tb === 'C' ? (l.tl.x < 0 ? 0 : 1) : +l.tb[2];
+        U.shoulderOnly = hl.length > 0 && hl.every(l => !l.tb.startsWith('FA'));
+        const on = hl.length > 0;
+        // se puede pasar de abajo a arriba y viceversa: la postura que se deja se suelta rápido, la nueva entra un poco más despacio
+        const wdn = on ? clamp((.3 - tori.h) / .14, 0, 1) : 0, wup = on ? clamp((tori.h - .55) / .12, 0, 1) : 0; // arriba: manos de tori a la altura del pecho de uke o más
+        U.cdn = lerp(U.cdn || 0, wdn, damp(wdn > (U.cdn || 0) ? 3.5 : 8, dt));
+        U.cup = lerp(U.cup || 0, wup, damp(wup > (U.cup || 0) ? 3.5 : 8, dt));
+        if (U.cup > .05) U.cdn = Math.min(U.cdn, 1 - U.cup); // nunca las dos a la vez
+        if (U.cdn > .05) U.cup = Math.min(U.cup, 1 - U.cdn);
+        // gyaku hanmi (la mano de uke toma la de tori que tiene enfrente): uke gira al costado de tori y quedan mirando al mismo lado.
+        // ai hanmi (cruzada) o ryote-dori (las dos manos de tori): uke queda de frente
+        const toriSides = new Set(hl.map(sideOf)); U.gyakuV = null;
+        const l0 = hl[0], gyaku = l0 && !U.conn.behind && toriSides.size === 1 && (+l0.ub[2]) !== sideOf(l0);
+        // la posición al costado (gyaku) entra con la toma hacia abajo y se deja de a poco al cambiar (uke vuelve caminando al frente)
+        U.gyK = lerp(U.gyK || 0, gyaku ? U.cdn : 0, damp(gyaku && U.cdn > (U.gyK || 0) ? 4 : 1.5, dt));
+        if (U.gyK > .05 && l0) {
+          const gk = U.gyK;
+          const rt = new V3(-Math.cos(ty), 0, Math.sin(ty)), gp = worldPt(T.bodies[l0.tb], l0.tl);
+          const side = rt.clone().multiplyScalar(Math.sign(new V3(gp.x - tb.x, 0, gp.z - tb.z).dot(rt)) || 1);
+          const spot = tb.clone().addScaledVector(side, .6).addScaledVector(tf, .1);
+          // se acomoda al costado caminando, no de un salto; ese paso propio no cuenta como desequilibrio
+          const mv = capV(new V3(spot.x - pl.x, 0, spot.z - pl.z).multiplyScalar(2), .8).multiplyScalar(gk);
+          U.vDes.addScaledVector(toFront, -3 * gk).add(mv); U.gyakuV = mv;
+          U.yawDes = faceT + wrapPi(ty - faceT) * smooth(gk);
+        }
+      }
       U.frontErr = Math.atan2(Math.abs((pl.x - tb.x) * tf.z - (pl.z - tb.z) * tf.x), (pl.x - tb.x) * tf.x + (pl.z - tb.z) * tf.z);
       { const la = linkedArms(); for (let i = 0; i < 2; i++) if (!la.includes(i)) { U.handT[i] = chestPt(IDLE[i]); U.armK[i] = 60; U.armMax[i] = 120; } }
       // la otra mano todavía va a buscar su agarre (hasta un segundo)
       if (U.pending.length && U.t < 1) {
-        for (const g of U.pending) { U.handT[g.arm] = worldPt(T.bodies[g.tb], g.tl); U.armK[g.arm] = 400; U.armMax[g.arm] = 400; }
+        for (const g of U.pending) { U.handT[g.arm] = worldPt(T.bodies[g.tb], g.tl); U.armK[g.arm] = 550; U.armMax[g.arm] = 480; }
         tryGrabs();
       } else U.pending = [];
       U.vMax = 1.5; U.fScale = .7; U.stepSlow = 1.4; U.reach = .55;
       // uke recupera su centro y se suelta solo si tori deja de conducir (conexión quieta) y uke está estable
       const cpSpeed = U.prevCp && dt > 0 ? Cp.distanceTo(U.prevCp) / dt : 0; U.prevCp = Cp.clone();
       U.calmT = U.danger < .6 && cpSpeed < .5 ? U.calmT + dt : 0;
+      if (tori.hold || (U.cdn || 0) > .3 || (U.cup || 0) > .3) U.calmT = 0; // con el centro tomado no se puede soltar tranquilo
       if (U.calmT > 1.5 && U.t > 1) release('Uke recuperó su centro y se soltó', true);
-      else if (U.t > 10) release('Uke se soltó', true);
+      else if (U.t > 10 && !tori.hold) release('Uke se soltó', true);
       break;
     }
     case 'fallen': {
@@ -1138,9 +1414,29 @@ function ukeAIinner(dt) {
           U.braceT -= dt; const i = U.braceArm;
           U.handT[i] = new V3(hd.x, -.03, hd.z); U.armK[i] = 300; U.armMax[i] = 250 / (U.ukemiT > 0 ? .5 : .3);
         }
+        // ikkyo: la mano libre va al piso delante de la cabeza mientras baja (y se queda apoyada)
+        const fi = U.fall && U.fall.ikkyo ? U.fall.free : undefined;
+        if (fi !== undefined) {
+          const d = U.fall.dir, sp = worldPt(B.C, SHOULDER[fi]);
+          U.handT[fi] = new V3(sp.x + d.x * .28, -.03, sp.z + d.z * .28); U.armK[fi] = 500; U.armMax[fi] = 520;
+          if (U.t < .9) U.braceArm = fi;
+        }
       }
       const f = U.fall, ch = P(B.C), vC = LV(B.C).length();
       f.maxV = Math.max(f.maxV, vC);
+      if (!f.pin && tori.hold && U.conn) { f.pin = true; U.pinT = 0; }
+      if (U.ikkyo && U.conn) ikkyoGrips(dt); else if (U.ikkyo && !U.conn) U.ikkyo = null;
+      if (f.pin) { // retenido: queda en el piso mientras tori sostenga el atari
+        if (U.conn && tori.crouch < .5) for (const l of allLinks()) if (U.conn && (l.tb === 'C' || l.tb.startsWith('UA'))) removeLink(l, 'Tori está parado: uke no alcanza a sostenerle el hombro desde el piso');
+        if (U.conn) {
+          f.connGround = true;
+          // uke intenta levantarse todo el tiempo; sólo lo logra si tori deja de tener las manos totalmente abajo
+          U.pinT = (U.pinT || 0) + dt;
+          if (!toriPinning() && U.pinT > .4 && U.ukemiT <= 0 && LV(B.C).length() < 1.2) { setState('getup'); }
+          break;
+        }
+        f.pin = false;
+      }
       if (U.conn) {
         f.groundT = ch.y < .6 ? f.groundT + dt : 0;
         if (f.groundT > .5) { f.connGround = true; release(); }
@@ -1150,18 +1446,20 @@ function ukeAIinner(dt) {
       {
         const fy = [0, 1].map(i => worldPt(B['SH' + i], FOOT).y), pl = P(B.L);
         if (!f.scored && U.ukemiT <= 0 && U.t > .55 && f.spin >= 4.4 && fy[0] < .2 && fy[1] < .2 && pl.y > .3 && pl.y < .85 && U.tiltC < .7 && LV(B.L).length() < 2.2) {
-          if (U.conn) f.connGround = true; f.scored = true; f.scoredAt = U.t; scoreFall(); release(); setState('getup'); U.t = .2; break;
+          if (U.conn) f.connGround = true; f.scored = true; f.scoredAt = U.t; release(); setState('getup'); U.t = .2; break;
         }
       }
-      if (!f.scored && (f.settleT > .12 || U.t > 2.2)) { if (U.conn) f.connGround = true; f.scored = true; f.scoredAt = U.t; scoreFall(); }
+      if (!f.scored && (f.settleT > .12 || U.t > 2.2)) { if (U.conn) f.connGround = true; f.scored = true; f.scoredAt = U.t; }
       if (f.scored && U.t - f.scoredAt > .15) { release(); setState('getup'); }
       break;
     }
     case 'getup': {
-      U.yawDes = faceT; U.vDes.set(0, 0, 0); idleArms();
+      // se levanta moviéndose en dirección opuesta a tori; apenas se incorpora, vuelve (recover)
+      U.yawDes = faceT; U.vDes.copy(dirT).multiplyScalar(U.t > .25 && dist < 4 && !U.conn ? -.9 : 0).add(spread(pL, 1.4, .8)); idleArms();
+      if (U.conn) holdLinks(); // se levanta sin soltar a tori
       {
         const fy = new V3(0, 0, 1).applyQuaternion(Q(B.C)).y;
-        if (U.t <= dt * 1.5 && fy > .35) { U.rolling = true; U.rollT = 0; U.rollDir = Math.random() < .5 ? 1 : -1; }
+        if (U.t <= dt * 1.5 && fy > .35 && !U.rollDone) { U.rolling = true; U.rollT = 0; U.rollDir = Math.random() < .5 ? 1 : -1; U.rollDone = true; } // un solo intento por levantada
         if (U.rolling) {
           U.rollT += dt; U.t = 0;
           if (U.rollT > 1.2 || fy < -.15) U.rolling = false;
@@ -1170,29 +1468,23 @@ function ukeAIinner(dt) {
       }
       // primer tiempo: manos adelante y abajo, apoyándose; después sube ya en guardia
       if (U.t < .5) for (let i = 0; i < 2; i++) U.handT[i] = chestPt(new V3(i === 0 ? -.3 : .3, -.42, .38));
-      if (U.t > 1.3 && U.tiltC < .35 && pL.y > .62) { U.graceT = .6; setState('recover'); }
-      else if (U.t > 3.5) { resetPose(pL.x, pL.z, faceT); setState('recover'); }
+      // levantándose unido: si tori vuelve a bajar las manos del todo, lo vuelve a llevar al piso
+      if (U.conn && U.fall && toriPinning()) { U.fall.pin = true; U.pinT = 0; U.rollDone = false; setState('fallen'); break; }
+      if (U.conn && U.t > 1 && pL.y > .58) { U.graceT = .25; U.fall = null; setState('musubi'); }
+      else if (U.t > 1.3 && U.tiltC < .35 && pL.y > .62) {
+        U.graceT = .6;
+        if (U.conn) { U.fall = null; setState('musubi'); } // se paró todavía unido: sigue la conexión
+        else setState('recover'); // apenas se incorpora, vuelve
+      } else if (U.t > 3.5) {
+        // tori no lo dejó pararse: vuelve a quedar retenido en el piso
+        if (U.conn && U.fall) { U.fall.pin = true; U.pinT = 0; U.rollDone = false; setState('fallen'); }
+        else { resetPose(pL.x, pL.z, faceT); setState('recover'); }
+      }
       break;
     }
   }
 }
 
-function scoreFall() {
-  const f = U.fall, ch = P(U.bodies.C);
-  const dx = ch.x - f.start.x, dz = ch.z - f.start.z;
-  const fwd = dx * Math.sin(f.yaw) + dz * Math.cos(f.yaw), side = dx * Math.cos(f.yaw) - dz * Math.sin(f.yaw);
-  const dir = Math.abs(side) > Math.abs(fwd) ? 'de costado' : fwd > 0 ? 'hacia adelante' : 'hacia atrás';
-  if (!f.conn) {
-    const pts = Math.round(5 + f.maxV * 4);
-    score += pts;
-    showBanner(`Uke cae ${dir}`, `sin conexión · +${pts}`);
-    return;
-  }
-  combo++;
-  const pts = Math.round((15 + f.maxV * 10 + (f.connGround ? 20 : 0)) * (1 + .2 * (combo - 1)));
-  score += pts;
-  showBanner(`¡Kuzushi! Uke cae ${dir}`, `velocidad ${f.maxV.toFixed(1)} m/s · ${f.connGround ? 'conducido hasta el suelo' : 'conexión perdida en la caída'} · +${pts}`);
-}
 
 // ---------- indicadores ----------
 const contactOrbT = new THREE.Mesh(new THREE.SphereGeometry(.07, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: .85 }));
@@ -1211,8 +1503,12 @@ const keys = {};
 let locked = false, freeMode = false, mouseX = -1;
 const playing = () => locked || freeMode;
 addEventListener('keydown', e => {
+  if (replay) { replayKey(e); return; }
+  if (e.code === 'KeyP' && playing()) { startReplay(); return; }
   keys[e.code] = true;
+  if (e.code === 'Space') { e.preventDefault(); if (playing()) tori.hold = true; }
   if (e.code === 'KeyV') camRig.next();
+  if (e.code === 'KeyM' && playing()) sfx.toggleMute();
   if (e.code === 'Digit1') atkMode = 'shomen';
   if (e.code === 'Digit2') atkMode = 'tsuki';
   if (e.code === 'Digit3') atkMode = 'katate';
@@ -1228,22 +1524,28 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyU') { // cantidad de ukes: 1 → 2 → 3 → 4 → 1
     if (UKES.length < MAX_UKES) addUke(tori.body.x, tori.body.z, tori.yaw);
     else while (UKES.length > 1) removeUke();
-    showMsg(UKES.length === 1 ? 'Un uke' : `${UKES.length} ukes`, 1.2);
   }
   if (e.code === 'Escape' && freeMode) { freeMode = false; setPaused(true); }
 });
-addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('keyup', e => {
+  keys[e.code] = false;
+  // soltar la barra no suelta el atari: si uke está retenido en el piso, puede levantarse (sigue unido).
+  // El atari muere recién al final de una caída si en ese momento la barra no está apretada
+  if (e.code === 'Space') tori.hold = false;
+});
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('wheel', e => { if (replay) { replay.dist = clamp(replay.dist * (1 + e.deltaY * .0012), 1.4, 9); replay.idle = 0; } }, { passive: true });
 function setPaused(p) {
+  if (p) stopReplay();
   $('overlay').style.display = p ? 'block' : 'none';
   document.body.classList.toggle('menu', p);
   if (p) { $('overlay').classList.toggle('paused', everPlayed); $('startBtn').textContent = everPlayed ? 'Continuar' : 'Comenzar'; showCard(false); refreshMenu(); }
   else everPlayed = true;
+  sfx.setMenu(p);
 }
 function startFree() {
   if (locked || freeMode) return;
   freeMode = true; setPaused(false);
-  showMsg('Sin captura de mouse: altura del cursor = manos · bordes = seguir girando · Esc pausa', 4);
 }
 async function start() {
   if (playing()) return;
@@ -1260,17 +1562,23 @@ const cyc = (arr, v, d) => arr[(arr.indexOf(v) + d + arr.length) % arr.length];
 function setUkeCount(n) { while (UKES.length > n) removeUke(); while (UKES.length < n) addUke(tori.body.x, tori.body.z, tori.yaw); }
 function refreshMenu() {
   $('vUkes').textContent = UKES.length;
+  $('vSound').textContent = sfx.muted ? 'no' : 'sí';
+  const bar = v => '▮'.repeat(Math.round(v * 10)) + '▯'.repeat(10 - Math.round(v * 10));
+  $('vAmb').textContent = bar(sfx.vol.amb); $('vSfx').textContent = bar(sfx.vol.sfx);
   $('vAtk').textContent = atkMode === 'random' ? 'al azar' : ATK[atkMode].label;
   $('vSide').textContent = { random: 'al azar', right: 'derecha', left: 'izquierda' }[sideMode];
 }
 function showCard(on) { $('card').classList.toggle('on', on); $('menu').classList.toggle('away', on); if (on) { $('card').scrollTop = 0; $('card').querySelector('.back').focus({ preventScroll: true }); } }
 function menuAct(a, d = 1) {
-  if (a === 'start') start();
-  else if (a === 'ukes') setUkeCount((UKES.length - 1 + d + MAX_UKES) % MAX_UKES + 1);
+  if (a === 'start') { if (!everPlayed) sfx.bell(1); else sfx.select(); start(); }
+  else if (a === 'sound') { sfx.toggleMute(); sfx.tick(); }
+  else if (a === 'vamb' || a === 'vsfx') { const k = a === 'vamb' ? 'amb' : 'sfx'; sfx.setVol(k, Math.round(clamp(sfx.vol[k] + d * .1, 0, 1) * 10) / 10); sfx.tick(); }
+  if (a === 'ukes' || a === 'atk' || a === 'side') sfx.tick();
+  if (a === 'ukes') setUkeCount((UKES.length - 1 + d + MAX_UKES) % MAX_UKES + 1);
   else if (a === 'atk') atkMode = cyc(ATK_OPTS, atkMode, d);
   else if (a === 'side') sideMode = cyc(SIDE_OPTS, sideMode, d);
-  else if (a === 'help') showCard(true);
-  else if (a === 'back') { showCard(false); document.querySelector('#items [data-a="help"]').focus(); }
+  else if (a === 'help') { sfx.select(); showCard(true); }
+  else if (a === 'back') { sfx.tick(); showCard(false); document.querySelector('#items [data-a="help"]').focus(); }
   refreshMenu();
 }
 $('overlay').addEventListener('click', e => {
@@ -1291,6 +1599,7 @@ addEventListener('keydown', e => {
   if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && i > 0) { e.preventDefault(); const a = its[i].dataset.a; if (a !== 'help') menuAct(a, e.code === 'ArrowRight' ? 1 : -1); }
 });
 for (const it of menuItems()) it.addEventListener('mouseenter', () => it.focus({ preventScroll: true }));
+for (const it of menuItems()) it.addEventListener('focus', () => sfx.tick());
 $('overlay').classList.remove('boot');
 refreshMenu();
 setTimeout(() => { if (!playing()) $('startBtn').focus({ preventScroll: true }); }, 1400);
@@ -1301,6 +1610,7 @@ document.addEventListener('pointerlockchange', () => {
   if (!freeMode) setPaused(!locked);
 });
 document.addEventListener('mousemove', e => {
+  if (replay) { replay.yaw -= e.movementX * .004; replay.pitch = clamp(replay.pitch + e.movementY * .003, .03, 1.35); replay.idle = 0; return; }
   if (locked) {
     tori.yaw -= e.movementX * .0026;
     tori.h = clamp(tori.h - e.movementY * .003, 0, 1);
@@ -1311,22 +1621,119 @@ document.addEventListener('mousemove', e => {
   }
 });
 document.addEventListener('mouseleave', () => { mouseX = -1; });
-addEventListener('mousedown', e => { if (!playing()) return; if (e.button === 0) tori.mouseDown = true; if (e.button === 2) tori.mouseRight = true; if (e.button === 1) { tori.mouseMid = true; e.preventDefault(); } });
+addEventListener('mousedown', e => { if (!playing() || replay) return; if (e.button === 0) tori.mouseDown = true; if (e.button === 2) tori.mouseRight = true; if (e.button === 1) { tori.mouseMid = true; e.preventDefault(); } });
 addEventListener('mouseup', e => { if (e.button === 0) tori.mouseDown = false; if (e.button === 2) tori.mouseRight = false; if (e.button === 1) tori.mouseMid = false; });
-addEventListener('blur', () => { tori.mouseDown = false; tori.mouseRight = false; tori.mouseMid = false; });
+addEventListener('blur', () => { tori.hold = false; tori.mouseDown = false; tori.mouseRight = false; tori.mouseMid = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 // ---------- HUD ----------
-let msgTimer = 0, bannerTimer = 0, flashTimer = 0;
-function showMsg(t, dur = 1.6) { $('msg').textContent = t; $('msg').style.opacity = 1; msgTimer = dur; }
-function showBanner(name, sub) { $('bname').textContent = name; $('bsub').textContent = sub; $('banner').classList.add('on'); bannerTimer = 2.6; }
-function flash() { $('flash').style.opacity = 1; flashTimer = .25; }
 
 // ---------- loop ----------
 const clock = new THREE.Clock();
 const camRig = createCamRig(); // vistas en 3ra persona: js/camera.js (de Seba)
 let acc = 0;
+// ---------- repeticiones: se graban siempre los últimos 30 s de todos los cuerpos (y la cámara) ----------
+const REC_SEC = 30, SPEEDS = [.125, .25, .5, 1, 2];
+let rec = [], recT = 0, replay = null;
+const _qa = new Quat(), _qb = new Quat(), _va = new V3(), _vb = new V3();
+function recordFrame() {
+  const list = [T, ...UKES];
+  if (rec.length && rec[rec.length - 1].n !== list.length) rec = []; // cambió la cantidad de ukes: se empieza de nuevo
+  const d = new Float32Array(list.length * NAMES.length * 7); let o = 0;
+  for (const R of list) for (const n of NAMES) {
+    const b = R.bodies[n], t = b.translation(), q = b.rotation();
+    d[o++] = t.x; d[o++] = t.y; d[o++] = t.z; d[o++] = q.x; d[o++] = q.y; d[o++] = q.z; d[o++] = q.w;
+  }
+  const c = camera.position, cq = camera.quaternion;
+  rec.push({ t: recT, n: list.length, d, cam: [c.x, c.y, c.z, cq.x, cq.y, cq.z, cq.w, camera.fov] });
+  while (rec.length > 2 && recT - rec[1].t > REC_SEC) rec.shift();
+}
+// pone las piezas en el instante t (interpolando entre dos cuadros grabados)
+function applyRec(t) {
+  let lo = 0, hi = rec.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (rec[mid].t <= t) lo = mid; else hi = mid; }
+  const a = rec[lo], b = rec[hi], k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 0;
+  const list = [T, ...UKES]; if (a.n !== list.length || b.n !== list.length) return null;
+  let o = 0;
+  for (const R of list) for (const n of NAMES) {
+    const m = R.meshes[n];
+    m.position.set(lerp(a.d[o], b.d[o], k), lerp(a.d[o + 1], b.d[o + 1], k), lerp(a.d[o + 2], b.d[o + 2], k));
+    _qa.set(a.d[o + 3], a.d[o + 4], a.d[o + 5], a.d[o + 6]); _qb.set(b.d[o + 3], b.d[o + 4], b.d[o + 5], b.d[o + 6]);
+    m.quaternion.slerpQuaternions(_qa, _qb, k);
+    o += 7;
+  }
+  return { a, b, k };
+}
+function startReplay() {
+  if (replay || rec.length < 20) return;
+  const t1 = rec[rec.length - 1].t;
+  for (const k in keys) keys[k] = false;
+  tori.hold = false; tori.mouseDown = tori.mouseRight = tori.mouseMid = false;
+  const fwd = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
+  replay = { t: Math.max(rec[0].t, t1 - 8), playing: true, speed: 1, cam: 'orbit', yaw: Math.atan2(-fwd.x, -fwd.z), pitch: .32, dist: 3.4, idle: 0, center: null };
+  document.body.classList.add('replaying');
+}
+function stopReplay() {
+  if (!replay) return;
+  replay = null; document.body.classList.remove('replaying');
+  if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
+}
+function replayKey(e) {
+  const r = replay, t0 = rec[0].t, t1 = rec[rec.length - 1].t;
+  if (e.code === 'Space') { e.preventDefault(); if (r.t >= t1 - 1e-3) r.t = t0; r.playing = !r.playing; }
+  else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { e.preventDefault(); r.t = clamp(r.t + (e.code === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 5 : 1), t0, t1); }
+  else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') { e.preventDefault(); const i = SPEEDS.indexOf(r.speed); r.speed = SPEEDS[clamp(i + (e.code === 'ArrowUp' ? 1 : -1), 0, SPEEDS.length - 1)]; }
+  else if (e.code === 'Comma' || e.code === 'Period') { r.playing = false; r.t = clamp(r.t + (e.code === 'Comma' ? -1 : 1) / 60, t0, t1); }
+  else if (e.code === 'Home') r.t = t0;
+  else if (e.code === 'KeyV') r.cam = r.cam === 'orbit' ? 'game' : 'orbit';
+  else if (e.code === 'KeyP' || e.code === 'Escape') stopReplay();
+}
+function replayTick(rdt) {
+  const r = replay, t0 = rec[0].t, t1 = rec[rec.length - 1].t;
+  if (r.playing) { r.t += rdt * r.speed; if (r.t >= t1) { r.t = t1; r.playing = false; } }
+  const fr = applyRec(r.t);
+  if (!fr) { stopReplay(); return; }
+  stepCloth(r.playing ? rdt * r.speed : 0);
+  for (const u of UKES) if (u.ind) for (const m of u.ind) m.visible = false;
+  // cámara: libre girando alrededor de tori (con el mouse; sola si no la tocás) o la misma que se vio jugando
+  if (r.cam === 'game') {
+    const ca = fr.a.cam, cb = fr.b.cam;
+    camera.position.set(lerp(ca[0], cb[0], fr.k), lerp(ca[1], cb[1], fr.k), lerp(ca[2], cb[2], fr.k));
+    _qa.set(ca[3], ca[4], ca[5], ca[6]); _qb.set(cb[3], cb[4], cb[5], cb[6]); camera.quaternion.slerpQuaternions(_qa, _qb, fr.k);
+    if (camera.fov !== ca[7]) { camera.fov = ca[7]; camera.updateProjectionMatrix(); }
+  } else {
+    r.idle += rdt; if (r.idle > 2.5) r.yaw += .18 * rdt;
+    const m = T.meshes.L.position, want = _va.set(m.x, .95, m.z);
+    r.center = r.center ? r.center.lerp(want, damp(4, rdt)) : want.clone();
+    const c = r.center, cp = Math.cos(r.pitch);
+    camera.position.set(c.x + Math.sin(r.yaw) * cp * r.dist, c.y + Math.sin(r.pitch) * r.dist, c.z + Math.cos(r.yaw) * cp * r.dist);
+    camera.lookAt(c);
+    if (camera.fov !== 55) { camera.fov = 55; camera.updateProjectionMatrix(); }
+  }
+  camera.updateMatrixWorld(); sfx.listen(camera);
+  const frac = t1 > t0 ? (r.t - t0) / (t1 - t0) : 1;
+  $('rfill').style.width = $('rhead').style.left = `${frac * 100}%`;
+  $('rtime').textContent = `−${(t1 - r.t).toFixed(1)} s`;
+  $('rspeed').textContent = `${r.speed < 1 ? r.speed.toString().replace('0.', ',') : r.speed}×`;
+  $('rcam').textContent = r.cam === 'orbit' ? 'cámara libre' : 'cámara de juego';
+  $('rdot').classList.toggle('paused', !r.playing);
+}
+// golpes contra el tatami: un antebrazo o una pantorrilla que venía bajando y frena de golpe apoyado en el piso.
+// El volumen y el timbre salen de la velocidad del impacto y de qué tan de plano apoya.
+const IMPACT_PARTS = ['FA0', 'FA1', 'SH0', 'SH1'];
+function impacts(R, rdt) {
+  R.vyPrev = R.vyPrev || {}; R.impT = R.impT || {};
+  for (const n of IMPACT_PARTS) {
+    const b = R.bodies[n], vy = b.linvel().y, prev = R.vyPrev[n] ?? 0, y = b.translation().y;
+    R.vyPrev[n] = vy; R.impT[n] = (R.impT[n] || 0) - rdt;
+    if (prev < -.9 && vy > prev * .35 && y < .2 && R.impT[n] <= 0) {
+      R.impT[n] = .18;
+      const lie = 1 - Math.abs(UP.clone().applyQuaternion(Q(b)).y);
+      sfx.slapFloor(P(b), -prev, n.startsWith('FA') ? 'arm' : 'leg', lie);
+    }
+  }
+}
 // fondo del menú: tomas lentas del dojo y del Aiki Jinja, con fundido a negro entre una y otra
 // a/b: posición de la cámara al empezar y al terminar · la/lb: a dónde mira · fov
 const SHOTS = [
@@ -1348,11 +1755,13 @@ function cine(rdt) {
   $('fade').style.opacity = clamp(1 - Math.min(t, SHOT_T - t) / FADE, 0, 1) ** 1.5;
 }
 function tick(rdt) {
+  if (replay) { replayTick(rdt); return; }
   timeScale = lerp(timeScale, 1, damp(1.5, rdt));
   const run = playing();
   const dt = run ? rdt * timeScale : 0;
 
   // intención de tori
+  tori.yawRate = lerp(tori.yawRate || 0, rdt > 0 ? wrapPi(tori.yaw - (tori.yawPrev ?? tori.yaw)) / rdt : 0, damp(6, rdt)); tori.yawPrev = tori.yaw;
   const f = new V3(Math.sin(tori.yaw), 0, Math.cos(tori.yaw)), rt = new V3(-Math.cos(tori.yaw), 0, Math.sin(tori.yaw));
   if (freeMode && mouseX >= 0) { const edge = mouseX < .08 ? -1 : mouseX > .92 ? 1 : 0; tori.yaw -= edge * 2.2 * rdt; }
   const ix = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), iz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
@@ -1388,6 +1797,15 @@ function tick(rdt) {
   }
   for (let i = 0; i < 2; i++) {
     T.handT[i] = toriHandTarget(i, T.handT[i] || new V3());
+    // uke con el centro tomado resiste: desde arriba no deja que las manos de tori le pasen por encima de los hombros,
+    // desde abajo no deja que bajen más allá de lo que él puede acompañar
+    for (const u of UKES) if (u.state === 'musubi' && u.conn && [u.conn, ...u.conn.extra].some(l => l.tb === 'FA' + i)) {
+      const shY = P(u.bodies.C).y + .14;
+      if ((u.cup || 0) > 0) T.handT[i].y = lerp(T.handT[i].y, Math.min(T.handT[i].y, shY + .02), u.cup);
+      if ((u.cdn || 0) > 0) T.handT[i].y = lerp(T.handT[i].y, Math.max(T.handT[i].y, shY - .4), u.cdn);
+    }
+    // ikkyo: una mano de tori va al codo de uke y la otra a su muñeca
+    for (const u of UKES) if (u.ikkyo && u.ikkyo.reach && u.ikkyo.reach[i]) T.handT[i] = u.ikkyo.reach[i].clone();
     T.armK[i] = 600; T.armMax[i] = 800;
     tori.handW[i] = worldPt(T.bodies['FA' + i], HAND);
   }
@@ -1411,6 +1829,7 @@ function tick(rdt) {
       acc -= H; n++;
     }
     if (n === 9) acc = 0;
+    impacts(T, rdt); for (const u of UKES) impacts(u, rdt);
     for (const u of UKES) withUke(u, () => {
       const pl = P(U.bodies.L);
       if (!isFinite(pl.x) || pl.y < -1 || Math.abs(pl.x) > 9 || Math.abs(pl.z) > 9) { release(); placeUke(U.id, tori.body.x, tori.body.z, tori.yaw); setState('recover'); }
@@ -1421,6 +1840,7 @@ function tick(rdt) {
   for (const u of UKES) syncMeshes(u);
   syncMeshes(T);
   stepCloth(dt);
+  if (run && dt > 0) { recT += dt; recordFrame(); }
 
   // indicadores (cada uke tiene los suyos)
   const now = clock.elapsedTime;
@@ -1450,24 +1870,19 @@ function tick(rdt) {
   // cámara: sigue al cuerpo físico; V alterna entre las vistas
   if (playing()) { if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); } camRig.update(camera, tori.body, f, rt, drop, rdt); }
   else cine(rdt);
+  camera.updateMatrixWorld(); sfx.listen(camera);
   if (window.__debugCam) { camera.position.copy(window.__debugCam.pos); camera.lookAt(window.__debugCam.look); }
   updateHUD(rdt);
 }
 
 function updateHUD(rdt) {
-  $('score').textContent = score;
-  $('combo').textContent = combo > 1 ? `combo ×${combo}` : '';
   $('mode').textContent = `Ataque: ${atkMode === 'random' ? 'al azar' : ATK[atkMode].label} (${SIDE_LABEL[sideMode]}) · ${UKES.length === 1 ? '1 uke' : UKES.length + ' ukes'} · vista ${camRig.index + 1}`;
-  $('call').style.opacity = (U.state === 'windup' || U.state === 'strike' || U.state === 'grab' || U.state === 'circle') ? 1 : 0;
   $('gknob').style.top = `${(1 - tori.h) * 214}px`;
   U.dangerS = lerp(U.dangerS, U.state === 'fallen' ? 1 : clamp(Math.max(U.danger, 1 - U.bal), 0, 1), damp(10, rdt));
   const show = !!U.conn || U.bal < .98 || U.state === 'fallen';
   $('meter').style.opacity = show ? 1 : 0;
   $('kfill').style.width = `${U.dangerS * 100}%`;
   $('tens').textContent = U.conn ? `conexión · tensión ${Math.round(clamp(U.conn.F / 900, 0, 1) * 100)}%` : (U.state === 'fallen' ? 'uke en el suelo' : '');
-  if (msgTimer > 0) { msgTimer -= rdt; if (msgTimer <= 0) $('msg').style.opacity = 0; }
-  if (bannerTimer > 0) { bannerTimer -= rdt; if (bannerTimer <= 0) $('banner').classList.remove('on'); }
-  if (flashTimer > 0) { flashTimer -= rdt; if (flashTimer <= 0) $('flash').style.opacity = 0; }
 }
 
 function frame() {
@@ -1478,11 +1893,12 @@ function frame() {
 // para pruebas: U es el primer uke; setUkes(n) cambia la cantidad
 const first = fn => (...a) => withUke(UKES[0], () => fn(...a));
 window.__aikido = {
-  tori, T, keys, tick, P, UKES, setMode: m => { atkMode = m; }, setSide: m => { sideMode = m; }, setPlay: v => { freeMode = v; setPaused(!v); },
+  tori, T, keys, tick, P, UKES, sfx, setMode: m => { atkMode = m; }, setSide: m => { sideMode = m; }, setPlay: v => { freeMode = v; setPaused(!v); },
   get U() { return UKES[0]; },
   setCine: (k, u = .5) => { cineT = (k + u) * SHOT_T; },
   setUkes: n => { while (UKES.length > n) removeUke(); while (UKES.length < n) addUke(tori.body.x, tori.body.z, tori.yaw); },
   resetPose: first(resetPose), setState: first(setState), release: first(release),
+  fallUke: k => withUke(UKES[k], () => fall()), placeUkeAt: (k, x, z, yaw) => withUke(UKES[k], () => { resetPose(x, z, yaw); setState('recover'); }),
   resetTori: (x, z, yaw) => { tori.pos.set(x, 0, z); tori.vel.set(0, 0, 0); tori.yaw = yaw; tori.body.set(x, 0, z); resetRagdoll(T, x, z, yaw); },
 };
 frame();

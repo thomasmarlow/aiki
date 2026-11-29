@@ -85,15 +85,18 @@ function ribbon(pts, width, thick, lift) {
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
-// manga en reposo (brazo colgando), en el marco del torso: arranca en un aro vertical sobre el costado
-// (la sisa), gira 90° alrededor del hombro y baja derecho por el brazo hasta medio antebrazo
+// hombro en reposo (brazo colgando), en el marco del torso: arranca en un aro ovalado escondido dentro del torso
+// (la sisa), gira 90° sobre la articulación y baja justo sobre el eje del brazo (x = ±.24, el hombro de Rapier)
+const ARM_X = .24, ARMHOLE = { x: .165, y: .07, r: .075 }, ARM_R = .064;
 function sleeveRing(s, u, a) {
-  const BEND = .22, phi = Math.min(1, u / BEND) * Math.PI / 2;
-  const n = new V3(s * Math.cos(phi), -Math.sin(phi), 0), e1 = new V3(Math.sin(phi), s * Math.cos(phi), 0), e2 = new V3(0, 0, 1);
-  const c = new V3(s * .2, .03, 0).add(new V3(s * Math.sin(phi), Math.cos(phi), 0).multiplyScalar(.065));
+  const BEND = .22, phi = Math.min(1, u / BEND) * Math.PI / 2, t = Math.min(1, u / BEND);
+  const e1 = new V3(Math.sin(phi), s * Math.cos(phi), 0), e2 = new V3(0, 0, 1);
+  const bend = ARM_X - ARMHOLE.x; // radio de la curva: de la sisa al eje del brazo
+  const c = new V3(s * ARMHOLE.x, ARMHOLE.y - bend, 0).add(new V3(s * Math.sin(phi), Math.cos(phi), 0).multiplyScalar(bend));
   if (u > BEND) c.y -= (u - BEND) / (1 - BEND) * .4;
-  const r = u < BEND ? .095 - .017 * (u / BEND) : .078 + .024 * (u - BEND) / (1 - BEND);
-  return c.addScaledVector(e1, Math.cos(a) * r).addScaledVector(e2, Math.sin(a) * r * (u < BEND ? .95 : 1));
+  const r = u < BEND ? ARMHOLE.r + (ARM_R - ARMHOLE.r) * t : ARM_R + .01 * (u - BEND) / (1 - BEND);
+  const zs = .7 + .3 * t; // la sisa es ovalada como el torso; el brazo, redondo
+  return c.addScaledVector(e1, Math.cos(a) * r).addScaledVector(e2, Math.sin(a) * r * zs);
 }
 // piel del escote: la franja entre las dos bandas, desde el cruce hasta el cuello
 function neckline() {
@@ -256,7 +259,7 @@ export function buildBody(scene, colors) {
   // --- brazos ---
   for (let i = 0; i < 2; i++) {
     const s = i === 0 ? -1 : 1, inward = -s; // la palma mira hacia el cuerpo
-    add('UA' + i, metricUV(new THREE.CylinderGeometry(.058, .052, .3, 14), GI_TS), gi);  // brazo bajo la manga
+    add('UA' + i, metricUV(at(new THREE.CylinderGeometry(.05, .046, .22, 14), 0, -.045, 0), GI_TS), gi);  // relleno de la manga: empieza debajo del hombro
     const fa = 'FA' + i;
     add(fa, at(new THREE.CylinderGeometry(.037, .029, .3, 14), 0, .02, 0), skin);
     add(fa, at(new RoundedBoxGeometry(.03, .09, .08, 2, .012), 0, -.2, 0), skin);                      // palma
@@ -294,9 +297,9 @@ export function buildBody(scene, colors) {
     // manga: cuelga del brazo, empieza adentro de la pieza del hombro y cae con la gravedad
     cloths.push(makeTube(scene, giCloth, {
       anchor: meshes['UA' + i], radial: 14, rows: 8, ts: GI_TS,
-      ring: (u, k, a) => { const r = .074 + .024 * u; return new V3(Math.cos(a) * r, .09 - .44 * u, Math.sin(a) * r); },
-      colliders: [[meshes['UA' + i], 'UA' + i, .025], [meshes['FA' + i], 'FA' + i, .024], [C.C, 'C', .012]],
-      chain: [[meshes['UA' + i], new V3(0, .09, 0)], [meshes['UA' + i], new V3(0, -.155, 0)], [meshes['FA' + i], new V3(0, -.15, 0)]],
+      ring: (u, k, a) => { const r = .061 + .028 * u; return new V3(Math.cos(a) * r, -.02 - .38 * u, Math.sin(a) * r); },
+      colliders: [[meshes['UA' + i], 'UA' + i, .012], [meshes['FA' + i], 'FA' + i, .016], [C.C, 'C', .012]],
+      chain: [[meshes['UA' + i], new V3(0, -.02, 0)], [meshes['UA' + i], new V3(0, -.155, 0)], [meshes['FA' + i], new V3(0, -.15, 0)]],
       bones: [meshes['UA' + i], meshes['FA' + i]],
       dev: .9, stiff: 1, bend: .35, damping: .98,
     }));
@@ -309,12 +312,12 @@ export function buildBody(scene, colors) {
 // Cada vértice mezcla la transformación del torso y la del brazo según qué tan lejos está de la sisa,
 // así la tela se estira de forma continua y nunca deja ver la articulación.
 function makeShoulder(scene, mat, torso, arm, s) {
-  const R = 16, ROWS = 8, U_END = .34;
+  const R = 16, ROWS = 9, U_END = .4;
   const rest = [], w = [];
   for (let r = 0; r <= ROWS; r++) for (let k = 0; k <= R; k++) {
     const u = U_END * r / ROWS;
-    rest.push(sleeveRing(s, u, k / R * Math.PI * 2).sub(new V3(s * .2, .03, 0)).multiplyScalar(1.06).add(new V3(s * .2, .03, 0)));
-    w.push(THREE.MathUtils.smoothstep(u, .03, .3));
+    rest.push(sleeveRing(s, u, k / R * Math.PI * 2));
+    w.push(THREE.MathUtils.smoothstep(u, .05, .3));
   }
   const N = rest.length, pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), idx = [];
   for (let r = 0; r <= ROWS; r++) for (let k = 0; k <= R; k++) {

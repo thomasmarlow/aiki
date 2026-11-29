@@ -101,6 +101,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildDojo } from './js/dojo.js';
+import { createCamRig } from './js/camera.js';
 
 // ---------- utils ----------
 const V3 = THREE.Vector3, Quat = THREE.Quaternion;
@@ -874,7 +875,7 @@ let view = 'chase', locked = false, freeMode = false, mouseX = -1;
 const playing = () => locked || freeMode;
 addEventListener('keydown', e => {
   keys[e.code] = true;
-  if (e.code === 'KeyV') view = view === 'chase' ? 'fpv' : 'chase';
+  if (e.code === 'KeyV') camRig.next();
   if (e.code === 'Digit1') atkMode = 'shomen';
   if (e.code === 'Digit2') atkMode = 'tsuki';
   if (e.code === 'Digit3') atkMode = 'katate';
@@ -932,7 +933,7 @@ function flash() { $('flash').style.opacity = 1; flashTimer = .25; }
 
 // ---------- loop ----------
 const clock = new THREE.Clock();
-const camPos = new V3(0, 2, -4.5), camLook = new V3(0, 1.1, 0);
+const camRig = createCamRig(); // vistas en 3ra persona: js/camera.js
 let acc = 0;
 function tick(rdt) {
   timeScale = lerp(timeScale, 1, damp(1.5, rdt));
@@ -1003,9 +1004,6 @@ function tick(rdt) {
     if (!isFinite(pt.x) || pt.y < .3) { release(); resetRagdoll(T, tori.pos.x, tori.pos.z, tori.yaw); }
   }
   syncMeshes(U); syncMeshes(T);
-  const fpv = view === 'fpv';
-  for (const n of ['C', 'L']) T.meshes[n].visible = !fpv;
-  for (const n of ['UA0', 'UA1']) T.meshes[n].visible = !fpv;
 
   // indicadores
   const now = clock.elapsedTime;
@@ -1025,19 +1023,7 @@ function tick(rdt) {
   } else atkLine.material.opacity = 0;
 
   // cámara: sigue al cuerpo físico, mira hacia donde apunta el jugador
-  const pb = tori.body;
-  if (!fpv) {
-    const cp = pb.clone().addScaledVector(f, -2.6).addScaledVector(rt, .45).add(new V3(0, 2.0 - drop * .6, 0));
-    camPos.lerp(cp, damp(14, rdt));
-    camLook.lerp(new V3(pb.x + f.x * 2.2, 1.15 - drop * .5, pb.z + f.z * 2.2), damp(14, rdt));
-    camera.position.copy(camPos);
-    camera.lookAt(camLook);
-  } else {
-    const head = worldPt(T.bodies.C, new V3(0, .33, 0));
-    camPos.lerp(head.addScaledVector(f, .12), damp(30, rdt));
-    camera.position.copy(camPos);
-    camera.lookAt(camPos.x + f.x * 4, camPos.y - .65, camPos.z + f.z * 4);
-  }
+  camRig.update(camera, tori.body, f, rt, drop, rdt);
   if (window.__debugCam) { camera.position.copy(window.__debugCam.pos); camera.lookAt(window.__debugCam.look); }
   updateHUD(rdt);
 }

@@ -6,9 +6,10 @@ import { RGBELoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/
 import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js';
 
 const V3 = THREE.Vector3;
-const IN = 7.15;              // cara interna de las paredes visuales
+export const IN = 7.15;       // cara interna de las paredes visuales
 const KEN = 1.82;             // módulo entre columnas (1 ken)
 const CEIL = 4.0, LINTEL = 2.1;
+export const CEIL_CLEAR = CEIL - .58; // borde inferior de la viga más baja del techo
 const GROUND = -.65;          // el dojo está elevado sobre el patio
 const MAT_W = .91, MAT_L = 1.82, MAT_COLS = 14, MAT_ROWS = 7;
 const TATAMI_HALF = MAT_COLS * MAT_W / 2;  // 6.37

@@ -228,16 +228,13 @@ function lathe(prof, zs = 1) {
 // Los dos siguen a los mismos cuerpos de Rapier; cambiar es solo mostrar uno y pausar la tela del otro.
 const registry = [];
 let look = USE_RIG ? 'rig' : 'classic';
-// qué se ve en cada look: 'main' = las piezas de Tom tal cual; 'rig' = cuerpo con esqueleto + hakama y mangas con física;
-// 'classic' = las piezas armadas a mano (rama sin esqueleto)
+// 'classic' = el ragdoll mejorado (piezas armadas a mano, cabeza escaneada, mangas con física);
+// 'rig' = el cuerpo con esqueleto. Los dos comparten la hakama con física y su banda.
 function applyLook(reg) {
-  const L = look === 'rig' && !reg.root ? 'main' : look; // mientras carga el esqueleto, se ve el ragdoll de main
-  for (const n of PART_NAMES) for (const c of reg.meshes[n].children) {
-    const k = c.userData.look;
-    c.visible = k === 'main' ? L === 'main' : k === 'classic' ? L === 'classic' : L !== 'main'; // 'dress': banda de la hakama
-  }
-  if (reg.root) reg.root.visible = L === 'rig';
-  for (const [list, on] of [[reg.classic, L === 'classic'], [reg.rig, L === 'rig'], [reg.hakama, L !== 'main']]) for (const c of list) {
+  const rig = look === 'rig' && !!reg.root; // mientras carga el esqueleto, se ve el ragdoll mejorado
+  for (const n of PART_NAMES) for (const c of reg.meshes[n].children) if (!c.userData.keep) c.visible = !rig;
+  if (reg.root) reg.root.visible = rig;
+  for (const [list, on] of [[reg.classic, !rig], [reg.rig, rig]]) for (const c of list) {
     if (on && c.active === false) c.reshow();
     c.active = on; c.mesh.visible = on;
   }
@@ -247,32 +244,7 @@ export function setLook(l) {
   look = l; for (const r of registry) applyLook(r);
   if (st !== null) studio(true, st);
 }
-addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && USE_RIG) setLook(look === 'rig' ? 'main' : 'rig'); });
-
-// las piezas del ragdoll tal cual están en main (index.html de Tom: buildMeshes), sobre los mismos grupos
-const mainSkin = new THREE.MeshStandardMaterial({ color: 0xd8a47c, roughness: .7 });
-const mainGi = new THREE.MeshStandardMaterial({ color: 0xf2efe7, roughness: .9 });
-function mainLook(meshes, colors) {
-  const hk = new THREE.MeshStandardMaterial({ color: colors.hakama, roughness: .75, side: THREE.DoubleSide });
-  const hairM = new THREE.MeshStandardMaterial({ color: colors.hair, roughness: .9 });
-  const put = (n, geo, mat, f) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.userData.look = 'main'; if (f) f(m); meshes[n].add(m); return m; };
-  put('L', new THREE.CylinderGeometry(.185, .22, .26, 18), hk, m => { m.position.y = -.02; m.scale.z = .78; });
-  put('L', new THREE.CylinderGeometry(.186, .186, .08, 14), hk, m => { m.position.y = .1; m.scale.z = .72; });
-  put('C', new THREE.CylinderGeometry(.21, .17, .52, 14), mainGi, m => { m.position.y = -.06; m.scale.z = .62; });
-  put('C', new THREE.CylinderGeometry(.05, .06, .12, 8), mainSkin, m => { m.position.y = .22; });
-  put('C', new THREE.SphereGeometry(.115, 18, 14), mainSkin, m => { m.position.y = .33; m.scale.set(.9, 1.05, 1); });
-  put('C', new THREE.SphereGeometry(.122, 18, 10, 0, Math.PI * 2, 0, Math.PI * .55), hairM, m => { m.position.set(0, .35, -.015); m.rotation.x = -.3; });
-  put('C', new THREE.BoxGeometry(.025, .04, .03), mainSkin, m => { m.position.set(0, .32, .105); });
-  for (const s of [-1, 1]) put('C', new THREE.SphereGeometry(.078, 10, 8), mainGi, m => { m.position.set(s * .21, .13, 0); });
-  for (let i = 0; i < 2; i++) {
-    put('UA' + i, new THREE.CylinderGeometry(.065, .06, .32, 10), mainGi);
-    put('FA' + i, new THREE.CylinderGeometry(.062, .05, .3, 10), mainGi, m => { m.position.y = .03; });
-    put('FA' + i, new THREE.BoxGeometry(.075, .12, .035), mainSkin, m => { m.position.y = -.17; });
-    put('TH' + i, new THREE.CylinderGeometry(.12, .17, .5, 14), hk);
-    put('SH' + i, new THREE.CylinderGeometry(.17, .25, .44, 16, 1, true), hk);
-    put('SH' + i, new THREE.BoxGeometry(.09, .05, .22), mainSkin, m => { m.position.set(0, -.19, .05); });
-  }
-}
+addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && USE_RIG) setLook(look === 'rig' ? 'classic' : 'rig'); });
 
 // ---------- modo estudio (debug): solo un personaje sobre fondo negro, para auditar la ropa sin distracciones ----------
 let owners = 0, studioScene = null, studioOwner = null;
@@ -393,11 +365,12 @@ export function buildBody(scene, colors) {
     // cabeza escaneada (se carga aparte); mientras tanto, una cabeza simple
     const tmpHead = add('C', at(new THREE.SphereGeometry(.104, 24, 18), 0, .347, -.006, 0, 0, 0, .86, 1.0, .98), skin);
     const mirror = (bodyCount++ % 2) === 1;
-    if (!USE_RIG) headAsset.then(h => {
+    headAsset.then(h => {
       const mesh = new THREE.Mesh(h.geometry, headMaterial(h, colors.hair));
       if (mirror) mesh.scale.x = -1;      // el segundo personaje lleva la cara espejada: no son mellizos
       mesh.castShadow = mesh.receiveShadow = true;
       meshes.C.add(mesh); meshes.C.remove(tmpHead);
+      applyLook(reg); // llega tarde: que respete el look actual
     });
   }
 
@@ -447,7 +420,6 @@ export function buildBody(scene, colors) {
       dev: .85, stiff: 1, bend: .5, damping: .93,
     }));
     cloths.push(reg.hakama[reg.hakama.length - 1]);
-    if (USE_RIG) continue; // con el esqueleto, la manga la arma rigSleeve
     // manga (look clásico): un solo tubo desde la sisa hasta medio antebrazo. Las primeras filas (sisa y hombro) giran sobre la
     // articulación (sin bordes intermedios que asomen) y el resto es tela simulada pegada al brazo.
     reg.classic.push(makeTube(scene, giCloth, {
@@ -461,9 +433,6 @@ export function buildBody(scene, colors) {
     }));
     cloths.push(reg.classic[reg.classic.length - 1]);
   }
-  // el ragdoll tal cual está en main (las piezas de Tom), para alternar con la tecla M
-  for (const n of PART_NAMES) for (const c of meshes[n].children) c.userData.look = c.userData.keep ? 'dress' : 'classic';
-  mainLook(meshes, colors);
   applyLook(reg);
   if (USE_RIG) {
     createRig(scene, meshes).then(rig => {

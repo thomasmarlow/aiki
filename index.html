@@ -103,6 +103,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { buildDojo } from './js/dojo.js';
 import { createCamRig } from './js/camera.js';
 import { buildBody, stepCloth } from './js/body.js';
+import { createGag } from './js/gag.js';
 
 // ---------- utils ----------
 const V3 = THREE.Vector3, Quat = THREE.Quaternion;
@@ -126,7 +127,7 @@ document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 100);
-buildDojo(scene, renderer); // escenario, luz y cielo: js/dojo.js
+const dojo = buildDojo(scene, renderer); // escenario, luz y cielo: js/dojo.js
 
 // ---------- física ----------
 await RAPIER.init();
@@ -1082,6 +1083,8 @@ function flash() { $('flash').style.opacity = 1; flashTimer = .25; }
 // ---------- loop ----------
 const clock = new THREE.Clock();
 const camRig = createCamRig(); // vistas en 3ra persona: js/camera.js
+// modo gracioso (tecla K): js/gag.js
+const gag = createGag({ tori, T, U, keys, P, playing, release, setState, resetRagdoll, resetPose, dojo, scene, renderer, camera, setTimeScale: v => { timeScale = v; } });
 let acc = 0;
 function tick(rdt) {
   timeScale = lerp(timeScale, 1, damp(1.5, rdt));
@@ -1112,6 +1115,7 @@ function tick(rdt) {
     }
   }
   if (dt > 0) { const av = tori.vel.clone().sub(tori.velPrev || tori.vel).divideScalar(dt); tori.acc = (tori.acc || new V3()).lerp(av, damp(8, dt)); tori.velPrev = tori.vel.clone(); }
+  gag.drive(rdt, dt);
   tori.pos.addScaledVector(tori.vel, dt);
   if (Math.abs(tori.pos.x) > ROOM) { tori.pos.x = clamp(tori.pos.x, -ROOM, ROOM); tori.vel.x = 0; }
   if (Math.abs(tori.pos.z) > ROOM) { tori.pos.z = clamp(tori.pos.z, -ROOM, ROOM); tori.vel.z = 0; }
@@ -1126,6 +1130,7 @@ function tick(rdt) {
     T.armK[i] = 600; T.armMax[i] = 800;
     tori.handW[i] = worldPt(T.bodies['FA' + i], HAND);
   }
+  gag.hands();
 
   // física
   if (run) {
@@ -1176,6 +1181,7 @@ function tick(rdt) {
 
   // cámara: sigue al cuerpo físico, mira hacia donde apunta el jugador
   camRig.update(camera, tori.body, f, rt, drop, rdt);
+  gag.camera(camera, rdt);
   if (window.__debugCam) { camera.position.copy(window.__debugCam.pos); camera.lookAt(window.__debugCam.look); }
   updateHUD(rdt);
 }
@@ -1203,7 +1209,7 @@ function frame() {
 }
 window.__aikido = {
   tori, U, T, keys, tick, P, setMode: m => { atkMode = m; }, setSide: m => { sideMode = m; }, setPlay: v => { freeMode = v; setPaused(!v); },
-  resetPose, setState, release,
+  resetPose, setState, release, gag,
   resetTori: (x, z, yaw) => { tori.pos.set(x, 0, z); tori.vel.set(0, 0, 0); tori.yaw = yaw; tori.body.set(x, 0, z); resetRagdoll(T, x, z, yaw); },
 };
 frame();

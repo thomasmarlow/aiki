@@ -297,10 +297,8 @@ export function buildDojo(scene, renderer) {
     }
   }
 
-  // cielorraso de tablas y vigas (hari) a la vista
-  box('hinoki', IN * 2 + .2, .05, IN * 2 + .2, 0, CEIL + .025, 0);
-  for (const z of POSTS.slice(1, -1)) box('beam', IN * 2, .28, .2, 0, CEIL - .14, z);
-  box('beam', .22, .3, IN * 2, 0, CEIL - .43, 0);
+  // cielorraso de tablas y vigas (hari) a la vista: malla propia, para poder romperlo (modo gracioso, js/gag.js)
+  const ceiling = makeCeiling(scene, M);
 
   // --- kamiza ---
   {
@@ -539,7 +537,121 @@ export function buildDojo(scene, renderer) {
     dust.update(dt, now / 1000);
   })(last);
 
-  return { sun, hemi, materials: M, shafts };
+  return { sun, hemi, materials: M, shafts, ceiling };
+}
+
+// ---------- cielorraso rompible ----------
+// Tablas de 30 cm a lo largo de x, vigas transversales (en cada columna) y la viga central a lo largo de z.
+// break(c, r): abre un agujero irregular de radio ~r centrado en (c.x, c.z); lo que sale del agujero son escombros
+// que vuelan hacia arriba y caen al tatami. update(dt) los mueve (con el tiempo del juego). repair() lo deja como nuevo.
+const PLANK = .3;
+function makeCeiling(scene, M) {
+  const group = new THREE.Group(); scene.add(group);
+  let mesh = null, hole = null;
+  const span = (t0, t1, cut) => !cut ? [[t0, t1]] : [[t0, cut[0]], [cut[1], t1]].filter(([a, b]) => b - a > .02);
+  function build() {
+    if (mesh) { group.remove(mesh); mesh.geometry.dispose(); }
+    const hino = [], beam = [];
+    const add = (arr, mat, w, h, d, x, y, z) => { const g = boxGeo(w, h, d, mat); g.translate(x, y, z); arr.push(g); };
+    const cutAt = (dz, jag) => { // medio ancho del agujero a esa distancia del centro (con borde astillado)
+      if (!hole || Math.abs(dz) >= hole.r) return null;
+      return Math.sqrt(hole.r * hole.r - dz * dz) * jag;
+    };
+    const L = IN + .1;
+    for (let i = 0, z = -L + PLANK / 2; z < L; z += PLANK, i++) {
+      const hw = cutAt(z - (hole?.z ?? 0), hole ? hole.jag[i % hole.jag.length] : 1);
+      for (const [a, b] of span(-L, L, hw == null ? null : [hole.x - hw, hole.x + hw])) add(hino, M.hinoki, b - a, .05, PLANK - .004, (a + b) / 2, CEIL + .025, z);
+    }
+    for (const z of POSTS.slice(1, -1)) {
+      const hw = cutAt(z - (hole?.z ?? 0), .85);
+      for (const [a, b] of span(-IN, IN, hw == null ? null : [hole.x - hw, hole.x + hw])) add(beam, M.beam, b - a, .28, .2, (a + b) / 2, CEIL - .14, z);
+    }
+    { // viga central (x = 0)
+      const hw = cutAt(0 - (hole?.x ?? 0), .85);
+      for (const [a, b] of span(-IN, IN, hw == null ? null : [hole.z - hw, hole.z + hw])) add(beam, M.beam, .22, .3, b - a, 0, CEIL - .43, (a + b) / 2);
+    }
+    mesh = new THREE.Group();
+    for (const [geos, mat] of [[hino, M.hinoki], [beam, M.beam]]) {
+      const m = new THREE.Mesh(mergeGeometries(geos), mat); m.castShadow = m.receiveShadow = true; mesh.add(m);
+    }
+    mesh.geometry = { dispose: () => mesh.children.forEach(c => c.geometry.dispose()) };
+    group.add(mesh);
+  }
+
+  // escombros: una InstancedMesh por material (cajas unitarias escaladas)
+  const MAXD = 260;
+  const pools = [M.hinoki, M.beam].map(mat => {
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, MAXD);
+    im.count = 0; im.castShadow = true; im.frustumCulled = false; group.add(im);
+    return { im, items: [] };
+  });
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new V3();
+  function spawn(pool, size, pos, up) {
+    if (pool.items.length >= MAXD) return;
+    const r = () => Math.random() * 2 - 1;
+    pool.items.push({
+      p: pos.clone(), s: size, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * .3, r() * 3, r() * .3)),
+      v: new V3(r() * 1.6, up * (.55 + Math.random() * .6), r() * 1.6), w: new V3(r() * 9, r() * 9, r() * 9), rest: false,
+    });
+  }
+  function shatter() { // lo que había dentro del agujero sale en pedazos
+    const L = IN + .1, [hp, bp] = pools;
+    for (let i = 0, z = -L + PLANK / 2; z < L; z += PLANK, i++) {
+      const dz = z - hole.z; if (Math.abs(dz) >= hole.r) continue;
+      const hw = Math.sqrt(hole.r * hole.r - dz * dz) * hole.jag[i % hole.jag.length];
+      for (let x = hole.x - hw; x < hole.x + hw - .05;) {
+        const len = Math.min(hole.x + hw - x, .25 + Math.random() * .45);
+        spawn(hp, new V3(len, .05, PLANK - .02), new V3(x + len / 2, CEIL + .025, z), 9 * (1 - .5 * Math.hypot(x - hole.x, dz) / hole.r));
+        x += len;
+      }
+    }
+    const beamPieces = (x0, z0, alongX, h, w, y, hw) => {
+      for (let t = -hw; t < hw - .05;) {
+        const len = Math.min(hw - t, .45 + Math.random() * .4);
+        const c = alongX ? new V3(x0 + t + len / 2, y, z0) : new V3(x0, y, z0 + t + len / 2);
+        spawn(bp, alongX ? new V3(len, h, w) : new V3(w, h, len), c, 6);
+        t += len;
+      }
+    };
+    for (const z of POSTS.slice(1, -1)) { const dz = z - hole.z; if (Math.abs(dz) < hole.r) beamPieces(hole.x, z, true, .28, .2, CEIL - .14, Math.sqrt(hole.r * hole.r - dz * dz) * .85); }
+    if (Math.abs(hole.x) < hole.r) beamPieces(0, hole.z, false, .3, .22, CEIL - .43, Math.sqrt(hole.r * hole.r - hole.x * hole.x) * .85);
+  }
+  function update(dt) {
+    if (!(dt > 0)) return;
+    for (const { im, items } of pools) {
+      if (!items.length) continue;
+      items.forEach((d, i) => {
+        if (!d.rest) {
+          d.v.y -= 9.81 * dt; d.p.addScaledVector(d.v, dt);
+          const wl = d.w.length(); if (wl > 1e-4) d.q.premultiply(q.setFromAxisAngle(sc.copy(d.w).divideScalar(wl), wl * dt));
+          // piso: rebote corto y fricción; con poca energía queda quieto
+          const floor = d.s.y / 2 + .005;
+          if (d.p.y < floor) {
+            d.p.y = floor; d.v.y *= -.25; d.v.x *= .6; d.v.z *= .6; d.w.multiplyScalar(.5);
+            if (Math.abs(d.v.y) < .4) { d.v.set(0, 0, 0); d.w.set(0, 0, 0); e.setFromQuaternion(d.q, 'YXZ'); d.q.setFromEuler(e.set(0, e.y, 0, 'YXZ')); d.rest = true; }
+          }
+          // las paredes del cuarto
+          for (const k of ['x', 'z']) if (Math.abs(d.p[k]) > IN - .1 && d.p.y < CEIL) { d.p[k] = Math.sign(d.p[k]) * (IN - .1); d.v[k] *= -.3; }
+        }
+        im.setMatrixAt(i, m4.compose(d.p, d.q, d.s));
+      });
+      im.count = items.length; im.instanceMatrix.needsUpdate = true;
+    }
+  }
+  build();
+  return {
+    get broken() { return !!hole; },
+    break(c, r) {
+      if (hole) return;
+      hole = { x: c.x, z: c.z, r, jag: Array.from({ length: 64 }, () => .75 + Math.random() * .4) };
+      build(); shatter();
+    },
+    repair() {
+      hole = null; build();
+      for (const p of pools) { p.items.length = 0; p.im.count = 0; }
+    },
+    update,
+  };
 }
 
 // techo a cuatro aguas: alero en (±ax, ±az), cumbrera de largo 2*rz sobre x=0

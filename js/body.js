@@ -36,6 +36,8 @@ const skin = Object.assign(new THREE.MeshStandardMaterial({ color: 0xd2a28c, rou
 const GI_TS = .28, HK_TS = .1;
 const gi = fabric('waffle_pique_cotton', 0xf3f0e8, { rough: .95, sheen: .5 });
 const giCloth = fabric('waffle_pique_cotton', 0xf3f0e8, { rough: .95, sheen: .5, side: THREE.DoubleSide });
+// manga con física sobre el cuerpo con esqueleto: el mismo blanco y la misma rugosidad que el gi pintado (rig.js)
+const giSleeve = Object.assign(new THREE.MeshStandardMaterial({ color: 0xf1eee7, roughness: .92, metalness: 0, side: THREE.DoubleSide }), { userData: { env: .4 } });
 
 // ---------- registro de telas (una lista para todos los personajes) ----------
 const cloths = [];
@@ -317,6 +319,14 @@ export function buildBody(scene, colors) {
       colliders: [[meshes['UA' + i], 'UA' + i, .004], [meshes['FA' + i], 'FA' + i, .012], [C.C, 'C', .012]],
       boneOf: u => u < .53 ? meshes['UA' + i] : meshes['FA' + i],
       dev: .6, stiff: 1, bend: .35, damping: .9,
+    }));
+    // con el esqueleto: el gi pintado llega al codo y desde ahí cuelga la manga ancha, con física, hasta la muñeca
+    else cloths.push(makeTube(scene, giSleeve, {
+      anchor: meshes['UA' + i], radial: 14, rows: 9, ts: GI_TS,
+      ring: (u, k, a) => { const r = .088 + .012 * u; return new V3(Math.cos(a) * r, -.12 - .34 * u, Math.sin(a) * r); },
+      colliders: [[meshes['UA' + i], 'UA' + i, .025], [meshes['FA' + i], 'FA' + i, .035], [C.C, 'C', .012]],
+      boneOf: u => u < .1 ? meshes['UA' + i] : meshes['FA' + i],
+      dev: .75, stiff: 1, bend: .35, damping: .9,
     }));
   }
   if (USE_RIG) {

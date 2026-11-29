@@ -140,7 +140,7 @@ function landmarks(scene) {
   const elbow = P(S.lower).x, wrist = P(S.hand).x, neck = P(MODEL.neck), head = P(MODEL.head).y;
   const neckBase = neck.y + (head - neck.y) * .1 + .03; // tapa el cuello redondo de la remera del modelo
   return {
-    armCut: wrist - .015,                      // la manga llega a la muñeca (como en el juego original)
+    armCut: elbow + .015,                      // el gi pintado llega al codo; desde ahí cuelga la manga con física (body.js)
     shoulder: P(S.upper).x,
     neckBase, cross: neckBase - .14,           // escote de ~14 cm
     pelvis: P(MODEL.pelvis).y, ankle: P(S.foot).y + .025,
@@ -222,7 +222,7 @@ ${mask}
           float ax = abs(position.x), y = position.y, neckCut = neckCutAt(position);
           float cloth = step(ax, uArm.x) * step(y, neckCut) * step(uTrunk.w, y);
           float t = clamp((ax - uArm.y) / max(uArm.x - uArm.y, 0.01), 0.0, 1.0);
-          float loose = ax > uArm.y ? mix(0.035, 0.075, t) : 0.06;                // torso 6 cm · manga 3,5 → 7,5 cm
+          float loose = ax > uArm.y ? mix(0.03, 0.045, t) : 0.06;                 // torso 6 cm · brazo 3 → 4,5 cm (empalma con la manga simulada)
           loose *= smoothstep(0.0, 0.07, neckCut - y);                            // el cuello del gi se apoya en el cuello
           float tuck = smoothstep(uTrunk.z + 0.1, uTrunk.z + 0.18, y);            // metida en la hakama recién en el borde de la banda
           loose *= tuck;

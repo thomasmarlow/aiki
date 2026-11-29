@@ -224,9 +224,65 @@ function lathe(prof, zs = 1) {
   return g;
 }
 
+// ---------- modo estudio (debug): solo un personaje sobre fondo negro, para auditar la ropa sin distracciones ----------
+let owners = 0, studioScene = null;
+export function studio(on, owner = 1) {
+  const sc = studioScene; if (!sc) return;
+  if (on) {
+    sc.userData.studioBg = sc.userData.studioBg ?? sc.background;
+    sc.background = new THREE.Color(0x000000);
+    sc.traverse(o => {
+      if (o === sc || o.isLight) return;
+      let x = o, mine = false; while (x) { if (x.userData.owner === owner) { mine = true; break; } x = x.parent; }
+      if (o.userData.studioVis === undefined) o.userData.studioVis = o.visible;
+      if (!mine && (o.isMesh || o.isPoints || o.isLine)) o.visible = false;
+    });
+  } else {
+    sc.background = sc.userData.studioBg ?? sc.background;
+    sc.traverse(o => { if (o.userData.studioVis !== undefined) { o.visible = o.userData.studioVis; delete o.userData.studioVis; } });
+  }
+}
+
+// Manga ancha con física sobre el cuerpo con esqueleto. Cuelga de "proxies" que copian en cada frame el brazo y el
+// antebrazo VISUALES (los huesos del modelo, con su largo real), no los cuerpos de Rapier: el brazo que se dibuja arranca
+// en el hombro del modelo, que no coincide con el de la física, y la manga tiene que envolver el brazo que se ve.
+function rigSleeve(scene, rig, i, owner, chest) {
+  const A = rig.arm(i), UAv = new THREE.Group(), FAv = new THREE.Group();
+  UAv.userData.owner = FAv.userData.owner = owner; scene.add(UAv, FAv);
+  const hU = new V3(), hL = new V3(), hH = new V3(), qb = new THREE.Quaternion();
+  const flip = new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), Math.PI); // el -y del proxy apunta a lo largo del hueso
+  const sync = () => {
+    A.upper.getWorldPosition(hU); A.lower.getWorldPosition(hL); A.hand.getWorldPosition(hH);
+    UAv.position.addVectors(hU, hL).multiplyScalar(.5); UAv.quaternion.copy(A.upper.getWorldQuaternion(qb)).multiply(flip);
+    FAv.position.addVectors(hL, hH).multiplyScalar(.5); FAv.quaternion.copy(A.lower.getWorldQuaternion(qb)).multiply(flip);
+    UAv.updateMatrixWorld(); FAv.updateMatrixWorld();
+  };
+  rig.update(); sync();
+  const lenU = hU.distanceTo(hL), lenF = hL.distanceTo(hH);
+  const kU = `UAv${owner}${i}`, kF = `FAv${owner}${i}`;
+  CAPS[kU] = { h: Math.max(.01, lenU / 2 - .05), r: .05 }; CAPS[kF] = { h: Math.max(.01, lenF / 2 - .042), r: .042 };
+  const yT = lenU / 2 - .03, yB = -(lenU / 2 + lenF) + .01, uElbow = (yT + lenU / 2) / (yT - yB);
+  // calibración en una pose recta controlada (brazo colgando): ahí se miden las casas de cada fila
+  UAv.position.set(0, 20, 0); UAv.quaternion.identity(); FAv.position.set(0, 20 - lenU / 2 - lenF / 2, 0); FAv.quaternion.identity();
+  UAv.updateMatrixWorld(); FAv.updateMatrixWorld();
+  // la manga se crea después de que cargó la iluminación del HDRI: le asignamos el ambiente a mano
+  if (scene.userData.envMap && !giSleeve.envMap) { giSleeve.envMap = scene.userData.envMap; giSleeve.envMapIntensity = .4; giSleeve.needsUpdate = true; }
+  const tube = makeTube(scene, giSleeve, {
+    anchor: UAv, radial: 14, rows: 12, ts: GI_TS,
+    ring: (u, k, a) => { const r = .085 + .02 * Math.sin(Math.min(1, u * 1.6) * Math.PI / 2); return new V3(Math.cos(a) * r, yT + (yB - yT) * u, Math.sin(a) * r); },
+    colliders: [[UAv, kU, .025], [FAv, kF, .035], [chest, 'C', .012]],
+    boneOf: u => u < uElbow ? UAv : FAv,
+    dev: .75, stiff: 1, bend: .35, damping: .9,
+  });
+  tube.step(0, SIM_H);
+  sync(); rig.after.push(sync);
+  return tube;
+}
+
 export function buildBody(scene, colors) {
+  const owner = owners++; studioScene = scene;
   const meshes = {};
-  for (const n of PART_NAMES) { const g = new THREE.Group(); scene.add(g); meshes[n] = g; }
+  for (const n of PART_NAMES) { const g = new THREE.Group(); g.userData.owner = owner; scene.add(g); meshes[n] = g; }
   const hk = fabric('denim_fabric', colors.hakama, { rough: .9, sheen: .8, sheenColor: 0x8090b0, nScale: .5, side: THREE.DoubleSide });
   const hkSolid = fabric('denim_fabric', colors.hakama, { rough: .9, sheen: .8, sheenColor: 0x8090b0, nScale: .5 });
   const add = (n, geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; meshes[n].add(m); return m; };
@@ -320,18 +376,12 @@ export function buildBody(scene, colors) {
       boneOf: u => u < .53 ? meshes['UA' + i] : meshes['FA' + i],
       dev: .6, stiff: 1, bend: .35, damping: .9,
     }));
-    // con el esqueleto: el gi pintado llega al codo y desde ahí cuelga la manga ancha, con física, hasta la muñeca
-    else cloths.push(makeTube(scene, giSleeve, {
-      anchor: meshes['UA' + i], radial: 14, rows: 9, ts: GI_TS,
-      ring: (u, k, a) => { const r = .088 + .012 * u; return new V3(Math.cos(a) * r, -.12 - .34 * u, Math.sin(a) * r); },
-      colliders: [[meshes['UA' + i], 'UA' + i, .025], [meshes['FA' + i], 'FA' + i, .035], [C.C, 'C', .012]],
-      boneOf: u => u < .1 ? meshes['UA' + i] : meshes['FA' + i],
-      dev: .75, stiff: 1, bend: .35, damping: .9,
-    }));
   }
   if (USE_RIG) {
-    createRig(scene, meshes).then(() => {
+    createRig(scene, meshes).then(rig => {
+      rig.root.userData.owner = owner;
       for (const n of PART_NAMES) for (const c of meshes[n].children) if (!c.userData.keep) c.visible = false;
+      for (let i = 0; i < 2; i++) cloths.push(rigSleeve(scene, rig, i, owner, meshes.C));
     });
   }
   return meshes;
@@ -403,6 +453,7 @@ function makeTube(scene, mat, o) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(idx);
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.userData.owner = o.anchor.userData.owner;
   mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
   scene.add(mesh);
 

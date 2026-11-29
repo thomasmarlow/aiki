@@ -49,8 +49,7 @@ export const rigTemplate = (async () => {
   const L = landmarks(scene);
   relaxCloth(mesh.geometry, L);
   const mat = mesh.material;
-  mat.metalness = 0; mat.userData = { env: .4 };
-  paintGi(mat, L);
+  mat.metalness = 0;
   return { scene, L, mat };
 })();
 
@@ -63,8 +62,11 @@ export async function createRig(scene, groups) {
   const root = cloneSkinned(t.scene);
   root.scale.setScalar(HEIGHT / MODEL.height);
   scene.add(root);
-  root.traverse(o => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; } });
-  if (scene.userData.envMap && !t.mat.envMap) { t.mat.envMap = scene.userData.envMap; t.mat.envMapIntensity = t.mat.userData.env; t.mat.needsUpdate = true; }
+  // material propio de cada personaje: el flameo depende de cómo se mueve cada uno
+  const mat = t.mat.clone(); mat.userData = { env: .4 };
+  if (scene.userData.envMap) { mat.envMap = scene.userData.envMap; mat.envMapIntensity = .4; }
+  const giU = paintGi(mat, t.L);
+  root.traverse(o => { if (o.isSkinnedMesh) { o.material = mat; o.frustumCulled = false; o.castShadow = o.receiveShadow = true; } });
 
   const bones = {}; root.traverse(o => { if (o.isBone) bones[o.name] = o; });
   root.updateMatrixWorld(true);
@@ -93,9 +95,19 @@ export async function createRig(scene, groups) {
   const gq = n => groups[n].quaternion, gp = n => groups[n].position;
   const qW = new Q(), qP = new Q(), pW = new V3(), tmpQ = new Q(), qA = new Q(), pH = new V3(), pT = new V3(), dCur = new V3(), dWant = new V3();
 
+  // movimiento del cuerpo (velocidad real de torso y brazos), para que la tela flamee al moverse
+  const motionParts = ['C', 'L', 'FA0', 'FA1'], last = motionParts.map(n => groups[n].position.clone());
+  let lastT = performance.now(), motion = 0;
   const api = {
     root, bones,
     update() {
+      const now = performance.now(), dt = Math.min(.1, (now - lastT) / 1000); lastT = now;
+      if (dt > 0) {
+        let v = 0;
+        motionParts.forEach((n, i) => { v = Math.max(v, groups[n].position.distanceTo(last[i]) / dt * (n[0] === 'F' ? .5 : 1)); last[i].copy(groups[n].position); });
+        motion += (Math.min(1, v / 2.2) - motion) * (1 - Math.exp(-dt * (v / 2.2 > motion ? 8 : 2)));
+        giU.uMotion.value = motion; giU.uTime.value += dt;
+      }
       for (const b of order) {
         const B = bind[b.name], T = TRUNK[b.name];
         if (T) qW.copy(gq(T[0])).slerp(tmpQ.copy(gq(T[1])), T[2]).multiply(B.q);
@@ -128,7 +140,7 @@ function landmarks(scene) {
   const elbow = P(S.lower).x, wrist = P(S.hand).x, neck = P(MODEL.neck), head = P(MODEL.head).y;
   const neckBase = neck.y + (head - neck.y) * .1 + .03; // tapa el cuello redondo de la remera del modelo
   return {
-    armCut: elbow + (wrist - elbow) * .5,      // la manga termina a mitad del antebrazo
+    armCut: wrist - .015,                      // la manga llega a la muñeca (como en el juego original)
     shoulder: P(S.upper).x,
     neckBase, cross: neckBase - .14,           // escote de ~14 cm
     pelvis: P(MODEL.pelvis).y, ankle: P(S.foot).y + .025,
@@ -183,6 +195,7 @@ function paintGi(mat, L) {
     uGi: { value: new THREE.Color(0xf1eee7) },
     uTint: { value: new THREE.Vector3(...MODEL.skinTint) },
     uSkin: { value: new THREE.Vector3(...MODEL.skinBase) },
+    uTime: { value: 0 }, uMotion: { value: 0 },
   };
   const mask = `
     // el gi envuelve trapecios y espalda: sube con la distancia al cuello hacia los costados y atrás, nunca hacia la cara
@@ -190,7 +203,7 @@ function paintGi(mat, L) {
   `;
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = `varying vec3 vBind; uniform vec4 uArm, uTrunk; uniform vec2 uNeck;
+    sh.vertexShader = `varying vec3 vBind; uniform vec4 uArm, uTrunk; uniform vec2 uNeck; uniform float uTime, uMotion;
 ${mask}
 ` + sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -198,21 +211,27 @@ ${mask}
         {
           // caída recta: la chaqueta cuelga del pecho y no sigue la cintura (en la pose original, antes del skinning)
           float ax = abs(position.x), y = position.y;
-          float drop = 1.0 - smoothstep(uTrunk.z + 0.2, uTrunk.y + 0.02, y);    // 0 en el pecho → 1 hacia la cadera
+          float drop = 1.0 - smoothstep(uTrunk.z + 0.18, uTrunk.y + 0.06, y);   // 0 en el pecho → 1 hacia la cadera
           drop *= step(uTrunk.z - 0.02, y) * step(ax, uArm.y);                    // solo el tronco, sin brazos
-          drop *= smoothstep(uTrunk.z + 0.18, uTrunk.z + 0.3, y);                 // metida en la hakama: abajo vuelve al cuerpo
-          transformed.x = uNeck.x + (transformed.x - uNeck.x) * (1.0 + 0.14 * drop);
-          transformed.z = uNeck.y + (transformed.z - uNeck.y) * (1.0 + 0.08 * drop);
+          drop *= smoothstep(uTrunk.z + 0.1, uTrunk.z + 0.17, y);                 // metida en la hakama recién en el borde de la banda
+          transformed.x = uNeck.x + (transformed.x - uNeck.x) * (1.0 + 0.24 * drop);
+          transformed.z = uNeck.y + (transformed.z - uNeck.y) * (1.0 + 0.14 * drop);
         }`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
         {
           float ax = abs(position.x), y = position.y, neckCut = neckCutAt(position);
           float cloth = step(ax, uArm.x) * step(y, neckCut) * step(uTrunk.w, y);
           float t = clamp((ax - uArm.y) / max(uArm.x - uArm.y, 0.01), 0.0, 1.0);
-          float loose = ax > uArm.y ? mix(0.03, 0.065, t) : 0.045;                // torso 4,5 cm · manga 3 → 6,5 cm
+          float loose = ax > uArm.y ? mix(0.035, 0.075, t) : 0.06;                // torso 6 cm · manga 3,5 → 7,5 cm
           loose *= smoothstep(0.0, 0.07, neckCut - y);                            // el cuello del gi se apoya en el cuello
-          loose *= smoothstep(uTrunk.z + 0.16, uTrunk.z + 0.28, y);              // metida en la hakama: ceñida por dentro de la banda
-          transformed += normalize(objectNormal) * loose * cloth;
+          float tuck = smoothstep(uTrunk.z + 0.1, uTrunk.z + 0.18, y);            // metida en la hakama recién en el borde de la banda
+          loose *= tuck;
+          vec3 n = normalize(objectNormal);
+          transformed += n * loose * cloth;
+          // flameo: ondas que viajan por la tela, más en puños y ruedo; casi nada quieto, más al moverse
+          float hem = ax > uArm.y ? t * t : 1.0 - smoothstep(uTrunk.z + 0.2, uTrunk.y, y);
+          float wave = sin(uTime * 7.0 + y * 22.0 + position.x * 9.0) * 0.6 + sin(uTime * 11.3 + position.z * 31.0 + y * 13.0) * 0.4;
+          transformed += n * wave * (0.002 + 0.016 * uMotion) * hem * cloth * tuck;
         }`);
     sh.fragmentShader = `varying vec3 vBind; uniform vec4 uArm, uTrunk; uniform vec3 uGi, uTint, uSkin; uniform vec2 uNeck;
 ${mask}
@@ -248,4 +267,5 @@ ${mask}
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, gi * 0.85)); // la tela tapa los pliegues del modelo');
   };
   mat.needsUpdate = true;
+  return u;
 }

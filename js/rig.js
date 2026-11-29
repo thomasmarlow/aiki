@@ -212,7 +212,7 @@ ${mask}
           // caída recta: la chaqueta cuelga del pecho y no sigue la cintura (en la pose original, antes del skinning)
           float ax = abs(position.x), y = position.y;
           float drop = 1.0 - smoothstep(uTrunk.z + 0.18, uTrunk.y + 0.06, y);   // 0 en el pecho → 1 hacia la cadera
-          drop *= step(uTrunk.z - 0.02, y) * step(ax, uArm.y);                    // solo el tronco, sin brazos
+          drop *= step(uTrunk.z - 0.02, y) * (1.0 - smoothstep(uArm.y - 0.07, uArm.y, ax)); // solo el tronco; se apaga suave hacia el hombro (sin cortes)
           drop *= smoothstep(uTrunk.z + 0.1, uTrunk.z + 0.17, y);                 // metida en la hakama recién en el borde de la banda
           transformed.x = uNeck.x + (transformed.x - uNeck.x) * (1.0 + 0.24 * drop);
           transformed.z = uNeck.y + (transformed.z - uNeck.y) * (1.0 + 0.14 * drop);

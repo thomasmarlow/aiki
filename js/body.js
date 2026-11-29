@@ -4,6 +4,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { createRig, updateRigs } from './rig.js';
+
+// rama de prueba: cuerpo con esqueleto (js/rig.js) en lugar de las piezas armadas a mano
+const USE_RIG = true;
 
 const V3 = THREE.Vector3;
 const PART_NAMES = ['L', 'C', 'UA0', 'UA1', 'FA0', 'FA1', 'TH0', 'TH1', 'SH0', 'SH1'];
@@ -39,6 +43,7 @@ let acc = 0;
 const SIM_H = 1 / 120, ITERS = 4;
 // dt es el tiempo de juego (incluye la cámara lenta de las caídas; 0 en pausa)
 export function stepCloth(dt) {
+  updateRigs(); // los huesos siguen a los grupos recién sincronizados
   acc += dt;
   let n = Math.min(4, Math.floor(acc / SIM_H));
   if (n === 4) acc = 0; else acc -= n * SIM_H;
@@ -248,6 +253,7 @@ export function buildBody(scene, colors) {
     const tmpHead = add('C', at(new THREE.SphereGeometry(.104, 24, 18), 0, .347, -.006, 0, 0, 0, .86, 1.0, .98), skin);
     const mirror = (bodyCount++ % 2) === 1;
     headAsset.then(h => {
+      if (USE_RIG) return;
       const mesh = new THREE.Mesh(h.geometry, headMaterial(h, colors.hair));
       if (mirror) mesh.scale.x = -1;      // el segundo personaje lleva la cara espejada: no son mellizos
       mesh.castShadow = mesh.receiveShadow = true;
@@ -258,10 +264,10 @@ export function buildBody(scene, colors) {
   // --- pelvis (L): banda de la hakama y koshi-ita ---
   {
     const band = new THREE.CylinderGeometry(.19, .19, .075, 28, 1, true); band.scale(1, 1, .74);
-    add('L', metricUV(band, HK_TS), hk).position.y = .085;
+    const bandMesh = add('L', metricUV(band, HK_TS), hk); bandMesh.position.y = .085; bandMesh.userData.keep = true;
     const ki = new RoundedBoxGeometry(.25, .14, .022, 2, .01);
-    add('L', at(metricUV(ki, HK_TS), 0, .075, -.145, .12), hkSolid);
-    for (const s of [-1, 1]) add('L', at(new THREE.BoxGeometry(.03, .022, .16), s * .02, .1, .16, 0, s * .2, 0), hkSolid); // nudo de los himo
+    add('L', at(metricUV(ki, HK_TS), 0, .075, -.145, .12), hkSolid).userData.keep = true;
+    for (const s of [-1, 1]) add('L', at(new THREE.BoxGeometry(.03, .022, .16), s * .02, .1, .16, 0, s * .2, 0), hkSolid).userData.keep = true; // nudo de los himo
   }
 
   // --- brazos ---
@@ -300,6 +306,7 @@ export function buildBody(scene, colors) {
       boneOf: u => u < .13 ? meshes.L : u < .58 ? meshes['TH' + i] : meshes['SH' + i],
       dev: .85, stiff: 1, bend: .5, damping: .93,
     }));
+    if (!USE_RIG) // con el esqueleto, el brazo ya está vestido por el propio cuerpo
     // manga: un solo tubo desde la sisa hasta medio antebrazo. Las primeras filas (sisa y hombro) giran sobre la
     // articulación (sin bordes intermedios que asomen) y el resto es tela simulada pegada al brazo.
     cloths.push(makeTube(scene, giCloth, {
@@ -312,8 +319,15 @@ export function buildBody(scene, colors) {
       dev: .6, stiff: 1, bend: .35, damping: .9,
     }));
   }
+  if (USE_RIG) {
+    const variant = (rigCount++ % 2) === 0 ? 'dark' : 'light'; // uke se crea primero
+    createRig(scene, meshes, { skin: variant, hairColor: colors.hair }).then(() => {
+      for (const n of PART_NAMES) for (const c of meshes[n].children) if (!c.userData.keep) c.visible = false;
+    });
+  }
   return meshes;
 }
+let rigCount = 0;
 
 // ---------- hombro: rotación sobre la articulación ----------
 // Las filas de la sisa y el hombro giran alrededor de la articulación (la misma ancla del joint de Rapier en

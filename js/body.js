@@ -209,6 +209,13 @@ function paintFace(im, src, hair) {
   }
 }
 
+// pieza torneada (perfil [radio, y]) con los extremos cerrados y redondeados; zs aplana adelante-atrás
+function lathe(prof, zs = 1) {
+  const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 18);
+  g.scale(1, 1, zs);
+  return g;
+}
+
 export function buildBody(scene, colors) {
   const meshes = {};
   for (const n of PART_NAMES) { const g = new THREE.Group(); scene.add(g); meshes[n] = g; }
@@ -259,9 +266,9 @@ export function buildBody(scene, colors) {
   // --- brazos ---
   for (let i = 0; i < 2; i++) {
     const s = i === 0 ? -1 : 1, inward = -s; // la palma mira hacia el cuerpo
-    add('UA' + i, metricUV(at(new THREE.CylinderGeometry(.05, .046, .22, 14), 0, -.045, 0), GI_TS), gi);  // relleno de la manga: empieza debajo del hombro
+    add('UA' + i, metricUV(lathe([[0, .05], [.03, .045], [.047, .02], [.048, -.04], [.044, -.12], [.04, -.165], [.024, -.19], [0, -.195]], .9), GI_TS), gi); // brazo vestido: arranca debajo de la articulación
     const fa = 'FA' + i;
-    add(fa, at(new THREE.CylinderGeometry(.037, .029, .3, 14), 0, .02, 0), skin);
+    add(fa, lathe([[0, .2], [.028, .195], [.042, .165], [.044, .11], [.039, .02], [.032, -.08], [.026, -.14], [.024, -.17], [0, -.18]], .82), skin); // antebrazo: ancho en el codo, fino en la muñeca
     add(fa, at(new RoundedBoxGeometry(.03, .09, .08, 2, .012), 0, -.2, 0), skin);                      // palma
     add(fa, at(new RoundedBoxGeometry(.025, .08, .072, 2, .011), inward * .006, -.276, .003, 0, 0, inward * .22), skin); // dedos
     add(fa, at(new RoundedBoxGeometry(.024, .056, .026, 2, .01), inward * .018, -.205, .046, -.45, 0, inward * .45), skin); // pulgar
@@ -301,7 +308,7 @@ export function buildBody(scene, colors) {
       colliders: [[meshes['UA' + i], 'UA' + i, .012], [meshes['FA' + i], 'FA' + i, .016], [C.C, 'C', .012]],
       chain: [[meshes['UA' + i], new V3(0, -.02, 0)], [meshes['UA' + i], new V3(0, -.155, 0)], [meshes['FA' + i], new V3(0, -.15, 0)]],
       bones: [meshes['UA' + i], meshes['FA' + i]],
-      dev: .9, stiff: 1, bend: .35, damping: .98,
+      dev: .6, stiff: 1, bend: .35, damping: .98, // manga pegada: cuelga poco respecto del brazo
     }));
   }
   return meshes;
@@ -327,16 +334,24 @@ function makeShoulder(scene, mat, torso, arm, s) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
   const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
-  let local = null; // coordenadas de cada vértice en el marco del brazo, tomadas en la pose de reposo
-  const a = new V3(), b = new V3(), inv = new THREE.Matrix4();
+  // cada vértice gira alrededor de la articulación del hombro (la misma ancla del joint de Rapier en index.html:
+  // torso (±.24, .14, 0) ↔ brazo (0, .155, 0)) con la rotación interpolada entre torso y brazo. Así conserva su
+  // distancia a la articulación y el hombro no colapsa cuando el brazo sube (el problema del skinning lineal).
+  const JT = new V3(s * .24, .14, 0), JA = new V3(0, .155, 0);
+  const off = rest.map(v => v.clone().sub(JT));
+  const jt = new V3(), ja = new V3(), q = new THREE.Quaternion(), qa = new THREE.Quaternion(), p = new V3();
+  let qBind = null; // diferencia de rotación torso→brazo en reposo (identidad si arrancan alineados)
   return {
     wrongSide: () => 0,
     step() {
       torso.updateMatrixWorld(); arm.updateMatrixWorld();
-      if (!local) { inv.copy(arm.matrixWorld).invert(); local = rest.map(v => v.clone().applyMatrix4(torso.matrixWorld).applyMatrix4(inv)); }
+      if (!qBind) qBind = torso.quaternion.clone().invert().multiply(arm.quaternion).invert();
+      jt.copy(JT).applyMatrix4(torso.matrixWorld); ja.copy(JA).applyMatrix4(arm.matrixWorld);
+      qa.copy(arm.quaternion).multiply(qBind);
       for (let i = 0; i < N; i++) {
-        a.copy(rest[i]).applyMatrix4(torso.matrixWorld); b.copy(local[i]).applyMatrix4(arm.matrixWorld);
-        a.lerp(b, w[i]); pos[i * 3] = a.x; pos[i * 3 + 1] = a.y; pos[i * 3 + 2] = a.z;
+        q.copy(torso.quaternion).slerp(qa, w[i]);
+        p.copy(off[i]).applyQuaternion(q);
+        pos[i * 3] = p.x + jt.x + (ja.x - jt.x) * w[i]; pos[i * 3 + 1] = p.y + jt.y + (ja.y - jt.y) * w[i]; pos[i * 3 + 2] = p.z + jt.z + (ja.z - jt.z) * w[i];
       }
       geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
     },

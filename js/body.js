@@ -49,7 +49,7 @@ export function stepCloth(dt) {
   acc += dt;
   let n = Math.min(4, Math.floor(acc / SIM_H));
   if (n === 4) acc = 0; else acc -= n * SIM_H;
-  for (const c of cloths) c.step(n, SIM_H);
+  for (const c of cloths) if (c.active !== false) c.step(n, SIM_H);
 }
 
 export const clothWrongSide = () => cloths.map(c => c.wrongSide());
@@ -224,10 +224,61 @@ function lathe(prof, zs = 1) {
   return g;
 }
 
+// ---------- dos looks: el ragdoll armado a mano ("clásico") o el cuerpo con esqueleto ("rig"). Tecla M para alternar ----------
+// Los dos siguen a los mismos cuerpos de Rapier; cambiar es solo mostrar uno y pausar la tela del otro.
+const registry = [];
+let look = USE_RIG ? 'rig' : 'classic';
+// qué se ve en cada look: 'main' = las piezas de Tom tal cual; 'rig' = cuerpo con esqueleto + hakama y mangas con física;
+// 'classic' = las piezas armadas a mano (rama sin esqueleto)
+function applyLook(reg) {
+  const L = look === 'rig' && !reg.root ? 'main' : look; // mientras carga el esqueleto, se ve el ragdoll de main
+  for (const n of PART_NAMES) for (const c of reg.meshes[n].children) {
+    const k = c.userData.look;
+    c.visible = k === 'main' ? L === 'main' : k === 'classic' ? L === 'classic' : L !== 'main'; // 'dress': banda de la hakama
+  }
+  if (reg.root) reg.root.visible = L === 'rig';
+  for (const [list, on] of [[reg.classic, L === 'classic'], [reg.rig, L === 'rig'], [reg.hakama, L !== 'main']]) for (const c of list) {
+    if (on && c.active === false) c.reshow();
+    c.active = on; c.mesh.visible = on;
+  }
+}
+export function setLook(l) {
+  const st = studioOwner; if (st !== null) studio(false); // el estudio se reaplica sobre el look nuevo
+  look = l; for (const r of registry) applyLook(r);
+  if (st !== null) studio(true, st);
+}
+addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && USE_RIG) setLook(look === 'rig' ? 'main' : 'rig'); });
+
+// las piezas del ragdoll tal cual están en main (index.html de Tom: buildMeshes), sobre los mismos grupos
+const mainSkin = new THREE.MeshStandardMaterial({ color: 0xd8a47c, roughness: .7 });
+const mainGi = new THREE.MeshStandardMaterial({ color: 0xf2efe7, roughness: .9 });
+function mainLook(meshes, colors) {
+  const hk = new THREE.MeshStandardMaterial({ color: colors.hakama, roughness: .75, side: THREE.DoubleSide });
+  const hairM = new THREE.MeshStandardMaterial({ color: colors.hair, roughness: .9 });
+  const put = (n, geo, mat, f) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.userData.look = 'main'; if (f) f(m); meshes[n].add(m); return m; };
+  put('L', new THREE.CylinderGeometry(.185, .22, .26, 18), hk, m => { m.position.y = -.02; m.scale.z = .78; });
+  put('L', new THREE.CylinderGeometry(.186, .186, .08, 14), hk, m => { m.position.y = .1; m.scale.z = .72; });
+  put('C', new THREE.CylinderGeometry(.21, .17, .52, 14), mainGi, m => { m.position.y = -.06; m.scale.z = .62; });
+  put('C', new THREE.CylinderGeometry(.05, .06, .12, 8), mainSkin, m => { m.position.y = .22; });
+  put('C', new THREE.SphereGeometry(.115, 18, 14), mainSkin, m => { m.position.y = .33; m.scale.set(.9, 1.05, 1); });
+  put('C', new THREE.SphereGeometry(.122, 18, 10, 0, Math.PI * 2, 0, Math.PI * .55), hairM, m => { m.position.set(0, .35, -.015); m.rotation.x = -.3; });
+  put('C', new THREE.BoxGeometry(.025, .04, .03), mainSkin, m => { m.position.set(0, .32, .105); });
+  for (const s of [-1, 1]) put('C', new THREE.SphereGeometry(.078, 10, 8), mainGi, m => { m.position.set(s * .21, .13, 0); });
+  for (let i = 0; i < 2; i++) {
+    put('UA' + i, new THREE.CylinderGeometry(.065, .06, .32, 10), mainGi);
+    put('FA' + i, new THREE.CylinderGeometry(.062, .05, .3, 10), mainGi, m => { m.position.y = .03; });
+    put('FA' + i, new THREE.BoxGeometry(.075, .12, .035), mainSkin, m => { m.position.y = -.17; });
+    put('TH' + i, new THREE.CylinderGeometry(.12, .17, .5, 14), hk);
+    put('SH' + i, new THREE.CylinderGeometry(.17, .25, .44, 16, 1, true), hk);
+    put('SH' + i, new THREE.BoxGeometry(.09, .05, .22), mainSkin, m => { m.position.set(0, -.19, .05); });
+  }
+}
+
 // ---------- modo estudio (debug): solo un personaje sobre fondo negro, para auditar la ropa sin distracciones ----------
-let owners = 0, studioScene = null;
+let owners = 0, studioScene = null, studioOwner = null;
 export function studio(on, owner = 1) {
   const sc = studioScene; if (!sc) return;
+  studioOwner = on ? owner : null;
   if (on) {
     sc.userData.studioBg = sc.userData.studioBg ?? sc.background;
     sc.background = new THREE.Color(0x000000);
@@ -313,6 +364,7 @@ function rigSleeve(scene, rig, i, owner, chest) {
 export function buildBody(scene, colors) {
   const owner = owners++; studioScene = scene;
   const meshes = {};
+  const reg = { meshes, classic: [], rig: [], hakama: [], root: null }; registry.push(reg);
   for (const n of PART_NAMES) { const g = new THREE.Group(); g.userData.owner = owner; scene.add(g); meshes[n] = g; }
   const hk = fabric('denim_fabric', colors.hakama, { rough: .9, sheen: .8, sheenColor: 0x8090b0, nScale: .5, side: THREE.DoubleSide });
   const hkSolid = fabric('denim_fabric', colors.hakama, { rough: .9, sheen: .8, sheenColor: 0x8090b0, nScale: .5 });
@@ -341,8 +393,7 @@ export function buildBody(scene, colors) {
     // cabeza escaneada (se carga aparte); mientras tanto, una cabeza simple
     const tmpHead = add('C', at(new THREE.SphereGeometry(.104, 24, 18), 0, .347, -.006, 0, 0, 0, .86, 1.0, .98), skin);
     const mirror = (bodyCount++ % 2) === 1;
-    headAsset.then(h => {
-      if (USE_RIG) return;
+    if (!USE_RIG) headAsset.then(h => {
       const mesh = new THREE.Mesh(h.geometry, headMaterial(h, colors.hair));
       if (mirror) mesh.scale.x = -1;      // el segundo personaje lleva la cara espejada: no son mellizos
       mesh.castShadow = mesh.receiveShadow = true;
@@ -384,7 +435,7 @@ export function buildBody(scene, colors) {
   for (let i = 0; i < 2; i++) {
     const s = i === 0 ? -1 : 1;
     // pierna de la hakama: tubo plisado colgado de la pelvis, se abre hacia el tobillo
-    cloths.push(makeTube(scene, hk, {
+    reg.hakama.push(makeTube(scene, hk, {
       anchor: meshes.L, radial: 20, rows: 12, ts: HK_TS,
       ring: (u, k, a) => {
         const r = .14 + .12 * u, pleat = 1 + .07 * (k % 2 ? 1 : -1) * Math.min(1, u * 4);
@@ -395,10 +446,11 @@ export function buildBody(scene, colors) {
       boneOf: u => u < .13 ? meshes.L : u < .58 ? meshes['TH' + i] : meshes['SH' + i],
       dev: .85, stiff: 1, bend: .5, damping: .93,
     }));
-    if (!USE_RIG) // con el esqueleto, el brazo ya está vestido por el propio cuerpo
-    // manga: un solo tubo desde la sisa hasta medio antebrazo. Las primeras filas (sisa y hombro) giran sobre la
+    cloths.push(reg.hakama[reg.hakama.length - 1]);
+    if (USE_RIG) continue; // con el esqueleto, la manga la arma rigSleeve
+    // manga (look clásico): un solo tubo desde la sisa hasta medio antebrazo. Las primeras filas (sisa y hombro) giran sobre la
     // articulación (sin bordes intermedios que asomen) y el resto es tela simulada pegada al brazo.
-    cloths.push(makeTube(scene, giCloth, {
+    reg.classic.push(makeTube(scene, giCloth, {
       anchor: meshes.C, radial: 14, rows: 12, ts: GI_TS, pinRows: 4,
       ring: (u, k, a) => sleeveRing(s, u, a),
       pinTarget: shoulderSkin(meshes.C, meshes['UA' + i], s),
@@ -407,12 +459,18 @@ export function buildBody(scene, colors) {
       boneOf: u => u < .53 ? meshes['UA' + i] : meshes['FA' + i],
       dev: .6, stiff: 1, bend: .35, damping: .9,
     }));
+    cloths.push(reg.classic[reg.classic.length - 1]);
   }
+  // el ragdoll tal cual está en main (las piezas de Tom), para alternar con la tecla M
+  for (const n of PART_NAMES) for (const c of meshes[n].children) c.userData.look = c.userData.keep ? 'dress' : 'classic';
+  mainLook(meshes, colors);
+  applyLook(reg);
   if (USE_RIG) {
     createRig(scene, meshes).then(rig => {
       rig.root.userData.owner = owner;
-      for (const n of PART_NAMES) for (const c of meshes[n].children) if (!c.userData.keep) c.visible = false;
-      for (let i = 0; i < 2; i++) cloths.push(rigSleeve(scene, rig, i, owner, meshes.C));
+      reg.root = rig.root;
+      for (let i = 0; i < 2; i++) { const t = rigSleeve(scene, rig, i, owner, meshes.C); reg.rig.push(t); cloths.push(t); }
+      applyLook(reg);
     });
   }
   return meshes;
@@ -513,7 +571,7 @@ function makeTube(scene, mat, o) {
     }
   };
   const pinTarget = (i, out) => o.pinTarget ? o.pinTarget.at(rest[i], ((i / R) | 0) / ROWS, out) : out.copy(rest[i]).applyMatrix4(o.anchor.matrixWorld);
-  let ready = false;
+  let ready = false, replace = false;
 
   const placeRest = () => {
     for (let i = 0; i < N; i++) { tmp.copy(rest[i]).applyMatrix4(o.anchor.matrixWorld); pos[i * 3] = prev[i * 3] = tmp.x; pos[i * 3 + 1] = prev[i * 3 + 1] = tmp.y; pos[i * 3 + 2] = prev[i * 3 + 2] = tmp.z; }
@@ -541,6 +599,9 @@ function makeTube(scene, mat, o) {
       return bad;
     },
     jitter() { const v = jitFrames ? jitSum / jitFrames : 0; jitSum = jitFrames = 0; return v; },
+    mesh,
+    // al volver a mostrarse: se reubica sobre el cuerpo en su pose actual (conserva la calibración del arranque)
+    reshow() { replace = true; },
     step(n, h) {
       o.anchor.updateMatrixWorld();
       for (const c of caps) { c.g.updateMatrixWorld(); c.a.set(0, c.h, 0).applyMatrix4(c.g.matrixWorld); c.b.set(0, -c.h, 0).applyMatrix4(c.g.matrixWorld); }
@@ -555,8 +616,8 @@ function makeTube(scene, mat, o) {
         pinCur[i * 3] = tmp.x; pinCur[i * 3 + 1] = tmp.y; pinCur[i * 3 + 2] = tmp.z;
       }
       if (!ready) { placeRest(); captureHomes(); }
-      else if (jump > .5) placeRest();
-      if (!ready || jump > .5) { pinPrev.set(pinCur); for (let i = 0; i < P0 * 3; i++) pos[i] = prev[i] = pinCur[i]; }
+      else if (jump > .5 || replace) placeRest();
+      if (!ready || jump > .5 || replace) { replace = false; pinPrev.set(pinCur); for (let i = 0; i < P0 * 3; i++) pos[i] = prev[i] = pinCur[i]; }
       updateCenters(); computeHomes();
       const h2 = h * h;
       for (let s = 0; s < n; s++) {

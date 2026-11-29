@@ -243,38 +243,69 @@ export function studio(on, owner = 1) {
   }
 }
 
-// Manga ancha con física sobre el cuerpo con esqueleto. Cuelga de "proxies" que copian en cada frame el brazo y el
-// antebrazo VISUALES (los huesos del modelo, con su largo real), no los cuerpos de Rapier: el brazo que se dibuja arranca
-// en el hombro del modelo, que no coincide con el de la física, y la manga tiene que envolver el brazo que se ve.
+// Manga del gi sobre el cuerpo con esqueleto: nace del hombro de la chaqueta (aro de la sisa metido en el costado del
+// torso), se curva sobre el hombro y baja ancha hasta la muñeca, en una sola pieza. El tramo del hombro gira sobre la
+// articulación VISUAL del modelo (interpolando pecho y brazo) y el resto es tela simulada que cuelga del brazo visual.
+// Los marcos son "proxies" que copian en cada frame el pecho (grupo de Rapier) y el brazo/antebrazo del esqueleto.
 function rigSleeve(scene, rig, i, owner, chest) {
-  const A = rig.arm(i), UAv = new THREE.Group(), FAv = new THREE.Group();
-  UAv.userData.owner = FAv.userData.owner = owner; scene.add(UAv, FAv);
+  const s = i === 0 ? -1 : 1, A = rig.arm(i);
+  const Cv = new THREE.Group(), UAv = new THREE.Group(), FAv = new THREE.Group();
+  for (const g of [Cv, UAv, FAv]) { g.userData.owner = owner; scene.add(g); }
   const hU = new V3(), hL = new V3(), hH = new V3(), qb = new THREE.Quaternion();
   const flip = new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), Math.PI); // el -y del proxy apunta a lo largo del hueso
   const sync = () => {
+    Cv.position.copy(chest.position); Cv.quaternion.copy(chest.quaternion);
     A.upper.getWorldPosition(hU); A.lower.getWorldPosition(hL); A.hand.getWorldPosition(hH);
     UAv.position.addVectors(hU, hL).multiplyScalar(.5); UAv.quaternion.copy(A.upper.getWorldQuaternion(qb)).multiply(flip);
     FAv.position.addVectors(hL, hH).multiplyScalar(.5); FAv.quaternion.copy(A.lower.getWorldQuaternion(qb)).multiply(flip);
-    UAv.updateMatrixWorld(); FAv.updateMatrixWorld();
+    Cv.updateMatrixWorld(); UAv.updateMatrixWorld(); FAv.updateMatrixWorld();
   };
   rig.update(); sync();
   const lenU = hU.distanceTo(hL), lenF = hL.distanceTo(hH);
+  const JS = Cv.worldToLocal(hU.clone());                     // hombro visual en el marco del pecho (fijo: lo mueve la jerarquía)
   const kU = `UAv${owner}${i}`, kF = `FAv${owner}${i}`;
   CAPS[kU] = { h: Math.max(.01, lenU / 2 - .05), r: .05 }; CAPS[kF] = { h: Math.max(.01, lenF / 2 - .042), r: .042 };
-  const yT = lenU / 2 - .03, yB = -(lenU / 2 + lenF) + .01, uElbow = (yT + lenU / 2) / (yT - yB);
-  // calibración en una pose recta controlada (brazo colgando): ahí se miden las casas de cada fila
-  UAv.position.set(0, 20, 0); UAv.quaternion.identity(); FAv.position.set(0, 20 - lenU / 2 - lenF / 2, 0); FAv.quaternion.identity();
-  UAv.updateMatrixWorld(); FAv.updateMatrixWorld();
+
+  // forma en reposo (brazo colgando), en el marco del pecho: sisa → curva sobre el hombro → recto hasta la muñeca
+  const B = .075, IN = .075, DROP = .03;                       // radio de la curva, cuánto entra la sisa en el torso, cuánto baja
+  const Ah = new V3(JS.x - s * IN, JS.y - DROP, JS.z);
+  const arc = B * Math.PI / 2, straight = lenU + lenF - DROP - B - .01, total = arc + straight, uBend = arc / total;
+  const ring = (u, k, a) => {
+    const d = u * total, phi = Math.min(1, d / arc) * Math.PI / 2, t = Math.min(1, d / arc);
+    const c = new V3(Ah.x, Ah.y - B, Ah.z).add(new V3(s * Math.sin(phi), Math.cos(phi), 0).multiplyScalar(B));
+    if (d > arc) c.y -= d - arc;
+    const e1 = new V3(Math.sin(phi), s * Math.cos(phi), 0);
+    const r = d < arc ? .11 - .01 * t : .1 + .006 * Math.max(0, (d - arc) / straight);
+    return c.addScaledVector(e1, Math.cos(a) * r).addScaledVector(new V3(0, 0, 1), Math.sin(a) * r * (.8 + .2 * t));
+  };
+  const ROWS = 14, pinRows = Math.ceil(uBend * ROWS) + 1;
+  const elbowU = (arc + (lenU - DROP - B)) / total;
+  // el tramo del hombro gira sobre la articulación visual: cada punto conserva su distancia al hombro
+  const JA = new V3(0, lenU / 2, 0), jt = new V3(), ja = new V3(), q = new THREE.Quaternion(), qa = new THREE.Quaternion();
+  let qBind = null;
+  const skin = {
+    prepare() { if (!qBind) qBind = Cv.quaternion.clone().invert().multiply(UAv.quaternion).invert();
+      jt.copy(JS).applyMatrix4(Cv.matrixWorld); ja.copy(JA).applyMatrix4(UAv.matrixWorld); qa.copy(UAv.quaternion).multiply(qBind); },
+    at(p, u, out) {
+      const w = THREE.MathUtils.smoothstep(u, .02, uBend * 1.05);
+      q.copy(Cv.quaternion).slerp(qa, w);
+      return out.copy(p).sub(JS).applyQuaternion(q).add(jt).addScaledVector(ja.clone().sub(jt), w);
+    },
+  };
+  // calibración en una pose controlada: pecho sin rotar, brazo colgando bajo el hombro visual
+  Cv.position.set(0, 20, 0); Cv.quaternion.identity();
+  UAv.position.copy(JS).add(new V3(0, 20 - lenU / 2, 0)); UAv.quaternion.identity();
+  FAv.position.copy(JS).add(new V3(0, 20 - lenU - lenF / 2, 0)); FAv.quaternion.identity();
+  for (const g of [Cv, UAv, FAv]) g.updateMatrixWorld();
   // la manga se crea después de que cargó la iluminación del HDRI: le asignamos el ambiente a mano
   if (scene.userData.envMap && !giSleeve.envMap) { giSleeve.envMap = scene.userData.envMap; giSleeve.envMapIntensity = .4; giSleeve.needsUpdate = true; }
   const tube = makeTube(scene, giSleeve, {
-    anchor: UAv, radial: 14, rows: 12, ts: GI_TS,
-    ring: (u, k, a) => { const r = .085 + .02 * Math.sin(Math.min(1, u * 1.6) * Math.PI / 2); return new V3(Math.cos(a) * r, yT + (yB - yT) * u, Math.sin(a) * r); },
-    colliders: [[UAv, kU, .025], [FAv, kF, .035], [chest, 'C', .012]],
-    boneOf: u => u < uElbow ? UAv : FAv,
+    anchor: Cv, radial: 16, rows: ROWS, ts: GI_TS, pinRows, ring, pinTarget: skin,
+    colliders: [[UAv, kU, .03], [FAv, kF, .04], [chest, 'C', .012]],
+    boneOf: u => u < elbowU ? UAv : FAv,
     dev: .75, stiff: 1, bend: .35, damping: .9,
   });
-  tube.step(0, SIM_H);
+  tube.step(0, SIM_H); // calibra (qBind queda en la relación pecho↔brazo colgando)
   sync(); rig.after.push(sync);
   return tube;
 }

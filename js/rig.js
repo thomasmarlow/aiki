@@ -143,7 +143,7 @@ function landmarks(scene) {
   const elbow = P(S.lower).x, wrist = P(S.hand).x, neck = P(MODEL.neck), head = P(MODEL.head).y;
   const neckBase = neck.y + (head - neck.y) * .1 + .03; // tapa el cuello redondo de la remera del modelo
   return {
-    armCut: elbow + .01,                       // gi pintado hasta el codo, ceñido bajo la manga ancha con física (body.js): nunca asoma piel
+    armCut: wrist - .04,                       // gi pintado (ceñido) bajo la manga ancha con física: nunca asoma piel; se corta antes del pulgar
     shoulder: P(S.upper).x,
     neckBase, cross: neckBase - .14,           // escote de ~14 cm
     pelvis: P(MODEL.pelvis).y, ankle: P(S.foot).y + .025,

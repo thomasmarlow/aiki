@@ -36,6 +36,8 @@ const skin = Object.assign(new THREE.MeshStandardMaterial({ color: 0xd2a28c, rou
 const GI_TS = .28, HK_TS = .1;
 const gi = fabric('waffle_pique_cotton', 0xf3f0e8, { rough: .95, sheen: .5 });
 const giCloth = fabric('waffle_pique_cotton', 0xf3f0e8, { rough: .95, sheen: .5, side: THREE.DoubleSide });
+// adentro de la manga casi no entra luz: la cara interna se ve en sombra (si no, la boca de la manga parece un plato blanco)
+giCloth.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'if (gl_FrontFacing) outgoingLight *= .45; // el tubo se arma con las caras mirando hacia adentro\n#include <opaque_fragment>'); };
 // manga con física sobre el cuerpo con esqueleto: el mismo blanco y la misma rugosidad que el gi pintado (rig.js)
 const giSleeve = Object.assign(new THREE.MeshStandardMaterial({ color: 0xf1eee7, roughness: .92, metalness: 0, side: THREE.DoubleSide }), { userData: { env: .4 } });
 
@@ -46,6 +48,7 @@ const SIM_H = 1 / 120, ITERS = 4;
 // dt es el tiempo de juego (incluye la cámara lenta de las caídas; 0 en pausa)
 export function stepCloth(dt) {
   updateRigs(); // los huesos siguen a los grupos recién sincronizados
+  updateFlutter(dt);
   acc += dt;
   let n = Math.min(4, Math.floor(acc / SIM_H));
   if (n === 4) acc = 0; else acc -= n * SIM_H;
@@ -96,13 +99,17 @@ function ribbon(pts, width, thick, lift) {
 // hombro en reposo (brazo colgando), en el marco del torso: arranca en un aro ovalado escondido dentro del torso
 // (la sisa), gira 90° sobre la articulación y baja justo sobre el eje del brazo (x = ±.24, el hombro de Rapier)
 const ARM_X = .24, ARMHOLE = { x: .165, y: .07, r: .075 }, ARM_R = .064;
+// largo del tramo recto (de la curva del hombro a la muñeca: FA en -.345, muñeca 13 cm más abajo) y ancho de la manga
+const SLEEVE_LEN = .46, SLEEVE_R = .084, SLEEVE_ELBOW = .22 + .78 * (.16 / .46); // el codo (y = -.165) en u
 function sleeveRing(s, u, a) {
   const BEND = .22, phi = Math.min(1, u / BEND) * Math.PI / 2, t = Math.min(1, u / BEND);
   const e1 = new V3(Math.sin(phi), s * Math.cos(phi), 0), e2 = new V3(0, 0, 1);
   const bend = ARM_X - ARMHOLE.x; // radio de la curva: de la sisa al eje del brazo
   const c = new V3(s * ARMHOLE.x, ARMHOLE.y - bend, 0).add(new V3(s * Math.sin(phi), Math.cos(phi), 0).multiplyScalar(bend));
-  if (u > BEND) c.y -= (u - BEND) / (1 - BEND) * .4;
-  const r = u < BEND ? ARMHOLE.r + (ARM_R - ARMHOLE.r) * t : ARM_R + .018 * (u - BEND) / (1 - BEND); // se abre hacia el puño
+  const st = Math.max(0, (u - BEND) / (1 - BEND));               // 0 al salir de la curva → 1 en la muñeca
+  if (u > BEND) c.y -= st * SLEEVE_LEN;
+  // manga de gi: se abre enseguida después del hombro y cuelga ancha hasta la muñeca
+  const r = u < BEND ? ARMHOLE.r + (ARM_R - ARMHOLE.r) * t : ARM_R + (SLEEVE_R - ARM_R) * Math.min(1, st / .25) + .004 * st;
   const zs = .7 + .3 * t; // la sisa es ovalada como el torso; el brazo, redondo
   return c.addScaledVector(e1, Math.cos(a) * r).addScaledVector(e2, Math.sin(a) * r * zs);
 }
@@ -224,6 +231,35 @@ function lathe(prof, zs = 1) {
   return g;
 }
 
+// ---------- flameo del gi del ragdoll mejorado ----------
+// Ondas que viajan por la parte baja de la chaqueta y el cuello, más fuertes cuanto más rápido se mueve el personaje
+// (velocidad real de pecho, pelvis y antebrazos). Quieto, casi nada.
+function flutterCloth(mat) {
+  const u = { uTime: { value: 0 }, uMotion: { value: 0 } };
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'uniform float uTime, uMotion;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        float hem = smoothstep(0.02, -0.28, position.y);            // más abajo, más flamea (la chaqueta cuelga del pecho)
+        float wave = sin(uTime * 7.0 + position.y * 22.0 + position.x * 9.0) * 0.6 + sin(uTime * 11.3 + position.z * 31.0 + position.y * 13.0) * 0.4;
+        transformed += normalize(objectNormal) * wave * (0.0015 + 0.012 * uMotion) * hem;
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'gi-flutter';
+  return u;
+}
+function updateFlutter(dt) {
+  if (!(dt > 0)) return;
+  for (const r of registry) {
+    if (!r.lastPos) { r.lastPos = ['C', 'L', 'FA0', 'FA1'].map(n => r.meshes[n].position.clone()); continue; }
+    let v = 0;
+    ['C', 'L', 'FA0', 'FA1'].forEach((n, i) => { v = Math.max(v, r.meshes[n].position.distanceTo(r.lastPos[i]) / dt * (n[0] === 'F' ? .5 : 1)); r.lastPos[i].copy(r.meshes[n].position); });
+    const target = Math.min(1, v / 2.2);
+    r.motion += (target - r.motion) * (1 - Math.exp(-dt * (target > r.motion ? 8 : 2)));
+    r.flutter.uMotion.value = r.motion; r.flutter.uTime.value += dt;
+  }
+}
+
 // ---------- dos looks: el ragdoll armado a mano ("clásico") o el cuerpo con esqueleto ("rig"). Tecla M para alternar ----------
 // Los dos siguen a los mismos cuerpos de Rapier; cambiar es solo mostrar uno y pausar la tela del otro.
 const registry = [];
@@ -337,6 +373,9 @@ export function buildBody(scene, colors) {
   const owner = owners++; studioScene = scene;
   const meshes = {};
   const reg = { meshes, classic: [], rig: [], hakama: [], root: null }; registry.push(reg);
+  // gi del torso propio de este personaje: flamea según cómo se mueve él
+  const giBody = gi.clone(); reg.flutter = flutterCloth(giBody); reg.motion = 0;
+
   for (const n of PART_NAMES) { const g = new THREE.Group(); g.userData.owner = owner; scene.add(g); meshes[n] = g; }
   const hk = fabric('denim_fabric', colors.hakama, { rough: .9, sheen: .8, sheenColor: 0x8090b0, nScale: .5, side: THREE.DoubleSide });
   const hkSolid = fabric('denim_fabric', colors.hakama, { rough: .9, sheen: .8, sheenColor: 0x8090b0, nScale: .5 });
@@ -348,7 +387,7 @@ export function buildBody(scene, colors) {
   {
     const torso = new THREE.LatheGeometry(TORSO_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 32);
     torso.scale(1, 1, TORSO_Z);
-    add('C', metricUV(torso, GI_TS), gi);
+    add('C', metricUV(torso, GI_TS), giBody);
     // eri: la banda gruesa del cuello rodea la nuca, se para alrededor del cuello y baja pegada al pecho;
     // el panel izquierdo cruza por encima del derecho hasta la cadera opuesta (se pierde bajo la hakama)
     const band = (s, over, cut) => {
@@ -358,8 +397,8 @@ export function buildBody(scene, colors) {
       if (cut) pts.push(torsoPoint(-s * .022, -.01, .004));
       return ribbon(pts, .042, over ? .011 : .009, over ? .004 : 0);
     };
-    add('C', metricUV(band(1, true, false), GI_TS), gi);   // izquierda (del que lo viste) por encima
-    add('C', metricUV(band(-1, false, true), GI_TS), gi);  // derecha, por debajo
+    add('C', metricUV(band(1, true, false), GI_TS), giBody);   // izquierda (del que lo viste) por encima
+    add('C', metricUV(band(-1, false, true), GI_TS), giBody);  // derecha, por debajo
     add('C', neckline(), skin);                            // escote entre las dos bandas
     // los hombros los cubre la manga: sus primeras filas giran sobre la articulación (shoulderSkin)
     // cabeza escaneada (se carga aparte); mientras tanto, una cabeza simple
@@ -423,13 +462,13 @@ export function buildBody(scene, colors) {
     // manga (look clásico): un solo tubo desde la sisa hasta medio antebrazo. Las primeras filas (sisa y hombro) giran sobre la
     // articulación (sin bordes intermedios que asomen) y el resto es tela simulada pegada al brazo.
     reg.classic.push(makeTube(scene, giCloth, {
-      anchor: meshes.C, radial: 14, rows: 12, ts: GI_TS, pinRows: 4,
+      anchor: meshes.C, radial: 20, rows: 14, ts: GI_TS, pinRows: 4,
       ring: (u, k, a) => sleeveRing(s, u, a),
       pinTarget: shoulderSkin(meshes.C, meshes['UA' + i], s),
-      // radios de choque apenas menores que la manga en reposo: si fueran mayores, la tela vibra entre el choque y su largo
-      colliders: [[meshes['UA' + i], 'UA' + i, .004], [meshes['FA' + i], 'FA' + i, .012], [C.C, 'C', .012]],
-      boneOf: u => u < .53 ? meshes['UA' + i] : meshes['FA' + i],
-      dev: .6, stiff: 1, bend: .35, damping: .9,
+      // manga ancha: márgenes de choque acordes, apenas menores que la manga (si fueran mayores, la tela vibra)
+      colliders: [[meshes['UA' + i], 'UA' + i, .03], [meshes['FA' + i], 'FA' + i, .04], [C.C, 'C', .012]],
+      boneOf: u => u < SLEEVE_ELBOW ? meshes['UA' + i] : meshes['FA' + i],
+      dev: .75, stiff: 1, bend: .35, damping: .9,
     }));
     cloths.push(reg.classic[reg.classic.length - 1]);
   }

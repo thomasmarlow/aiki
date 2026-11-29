@@ -63,7 +63,8 @@ function torsoPoint(x, y, off = 0) {
 }
 // normal "hacia afuera": del cuello arriba, radial al cuello; abajo, la normal del torso
 function outward(p) {
-  const neck = new V3(p.x, 0, p.z + .012).normalize(), body = new V3(p.x, 0, p.z / (TORSO_Z * TORSO_Z)).normalize();
+  const neck = new V3(p.x, 0, p.z + .012).normalize().multiplyScalar(.55).add(new V3(0, 1, 0)).normalize(); // casi plano, apenas inclinado hacia afuera
+  const body = new V3(p.x, 0, p.z / (TORSO_Z * TORSO_Z)).normalize();
   return body.lerp(neck, THREE.MathUtils.smoothstep(p.y, .17, .2)).normalize();
 }
 // cinta con espesor a lo largo de un camino (el eri del gi)
@@ -222,7 +223,7 @@ export function buildBody(scene, colors) {
     // eri: la banda gruesa del cuello rodea la nuca, se para alrededor del cuello y baja pegada al pecho;
     // el panel izquierdo cruza por encima del derecho hasta la cadera opuesta (se pierde bajo la hakama)
     const band = (s, over, cut) => {
-      const pts = [new V3(-s * .03, .206, -.07), new V3(s * .05, .207, -.058), new V3(s * .07, .204, -.006), new V3(s * .058, .197, .048)];
+      const pts = [new V3(-s * .03, .199, -.078), new V3(s * .055, .2, -.064), new V3(s * .078, .199, -.008), new V3(s * .062, .193, .05)];
       const chest = [[.046, .165], [.026, .1], [0, .035], [-.042, -.06], [-.088, -.16], [-.122, -.27], [-.135, -.33]];
       for (const [x, y] of chest) { if (cut && y < -.01) break; pts.push(torsoPoint(s * x, y, over ? .009 : .005)); }
       if (cut) pts.push(torsoPoint(-s * .022, -.01, .004));
@@ -231,9 +232,7 @@ export function buildBody(scene, colors) {
     add('C', metricUV(band(1, true, false), GI_TS), gi);   // izquierda (del que lo viste) por encima
     add('C', metricUV(band(-1, false, true), GI_TS), gi);  // derecha, por debajo
     add('C', neckline(), skin);                            // escote entre las dos bandas
-    // hombros: una sola pieza de lado a lado que pasa por encima de las dos articulaciones
-    const yoke = new THREE.CapsuleGeometry(.068, .27, 6, 20); // termina dentro de la sisa yoke.rotateZ(Math.PI / 2); yoke.scale(1, .95, 1.25);
-    add('C', metricUV(at(yoke, 0, .122, -.004), GI_TS), gi);
+    // los hombros los cubre makeShoulder (skinning torso–brazo), más abajo con las telas
     // cabeza escaneada (se carga aparte); mientras tanto, una cabeza simple
     const tmpHead = add('C', at(new THREE.SphereGeometry(.104, 24, 18), 0, .347, -.006, 0, 0, 0, .86, 1.0, .98), skin);
     const mirror = (bodyCount++ % 2) === 1;
@@ -290,17 +289,55 @@ export function buildBody(scene, colors) {
       bones: [meshes.L, meshes['TH' + i], meshes['SH' + i], meshes['SH' + i]],  // hueso de cada tramo de la cadena
       dev: .85, stiff: 1, bend: .5, damping: .985,
     }));
-    // manga: cosida a la sisa del torso (tapa el hombro aunque el brazo suba) y cae con la gravedad
+    // hombro: pieza continua entre la sisa del torso y el brazo (skinning de dos huesos), nunca se abre
+    cloths.push(makeShoulder(scene, giCloth, meshes.C, meshes['UA' + i], s));
+    // manga: cuelga del brazo, empieza adentro de la pieza del hombro y cae con la gravedad
     cloths.push(makeTube(scene, giCloth, {
-      anchor: meshes.C, radial: 14, rows: 9, ts: GI_TS,
-      ring: (u, k, a) => sleeveRing(s, u, a),
+      anchor: meshes['UA' + i], radial: 14, rows: 8, ts: GI_TS,
+      ring: (u, k, a) => { const r = .074 + .024 * u; return new V3(Math.cos(a) * r, .09 - .44 * u, Math.sin(a) * r); },
       colliders: [[meshes['UA' + i], 'UA' + i, .025], [meshes['FA' + i], 'FA' + i, .024], [C.C, 'C', .012]],
-      chain: [[meshes.C, new V3(s * .2, .095, 0)], [meshes['UA' + i], new V3(0, .155, 0)], [meshes['UA' + i], new V3(0, -.155, 0)], [meshes['FA' + i], new V3(0, -.15, 0)]],
-      bones: [meshes['UA' + i], meshes['UA' + i], meshes['FA' + i]],
+      chain: [[meshes['UA' + i], new V3(0, .09, 0)], [meshes['UA' + i], new V3(0, -.155, 0)], [meshes['FA' + i], new V3(0, -.15, 0)]],
+      bones: [meshes['UA' + i], meshes['FA' + i]],
       dev: .9, stiff: 1, bend: .35, damping: .98,
     }));
   }
   return meshes;
+}
+
+// ---------- hombro con skinning de dos huesos ----------
+// Tubo desde la sisa (aro vertical sobre el costado del torso) que gira sobre el hombro y baja un poco por el brazo.
+// Cada vértice mezcla la transformación del torso y la del brazo según qué tan lejos está de la sisa,
+// así la tela se estira de forma continua y nunca deja ver la articulación.
+function makeShoulder(scene, mat, torso, arm, s) {
+  const R = 16, ROWS = 8, U_END = .34;
+  const rest = [], w = [];
+  for (let r = 0; r <= ROWS; r++) for (let k = 0; k <= R; k++) {
+    const u = U_END * r / ROWS;
+    rest.push(sleeveRing(s, u, k / R * Math.PI * 2).sub(new V3(s * .2, .03, 0)).multiplyScalar(1.06).add(new V3(s * .2, .03, 0)));
+    w.push(THREE.MathUtils.smoothstep(u, .03, .3));
+  }
+  const N = rest.length, pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), idx = [];
+  for (let r = 0; r <= ROWS; r++) for (let k = 0; k <= R; k++) {
+    const i = r * (R + 1) + k; uv[i * 2] = k / R * .55 / GI_TS; uv[i * 2 + 1] = r / ROWS * .2 / GI_TS;
+    if (r < ROWS && k < R) idx.push(i, i + R + 1, i + 1, i + 1, i + R + 1, i + R + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
+  const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
+  let local = null; // coordenadas de cada vértice en el marco del brazo, tomadas en la pose de reposo
+  const a = new V3(), b = new V3(), inv = new THREE.Matrix4();
+  return {
+    wrongSide: () => 0,
+    step() {
+      torso.updateMatrixWorld(); arm.updateMatrixWorld();
+      if (!local) { inv.copy(arm.matrixWorld).invert(); local = rest.map(v => v.clone().applyMatrix4(torso.matrixWorld).applyMatrix4(inv)); }
+      for (let i = 0; i < N; i++) {
+        a.copy(rest[i]).applyMatrix4(torso.matrixWorld); b.copy(local[i]).applyMatrix4(arm.matrixWorld);
+        a.lerp(b, w[i]); pos[i * 3] = a.x; pos[i * 3 + 1] = a.y; pos[i * 3 + 2] = a.z;
+      }
+      geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+    },
+  };
 }
 
 // ---------- tela tubular (verlet + restricciones de distancia) ----------

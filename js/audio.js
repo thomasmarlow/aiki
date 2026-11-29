@@ -1,7 +1,8 @@
 // Sonido: todo sintetizado con WebAudio (no hay archivos). El contexto arranca con el primer click o tecla.
 // Los golpes y pasos se ubican en 3D respecto de la cámara.
 
-let ctx = null, master = null, sfxBus = null, ambBus = null, noiseBuf = null, brownBuf = null;
+let ctx = null, master = null, sfxBus = null, ambBus = null, noiseBuf = null, brownBuf = null, verbIn = null;
+const lis = { x: 0, y: 1.6, z: 6 }; // última posición del oyente (para distancia: aire y reverb)
 let muted = false, inMenu = true;
 const vol = { amb: .7, sfx: .8 }; // volumen del fondo (viento, pájaros) y de los efectos
 try {
@@ -16,11 +17,29 @@ function init() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC();
+  // master: compresor de "pegamento" y limitador al final
   const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = .003; comp.release.value = .2;
+  comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = .004; comp.release.value = .18;
+  const lim = ctx.createDynamicsCompressor();
+  lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08;
   master = ctx.createGain(); master.gain.value = muted ? 0 : .9;
-  master.connect(comp).connect(ctx.destination);
-  sfxBus = ctx.createGain(); sfxBus.connect(master);
+  master.connect(comp).connect(lim).connect(ctx.destination);
+  // efectos: un poco de cuerpo en graves, se recortan los agudos ásperos y una saturación suave (como pasar por cinta)
+  sfxBus = ctx.createGain();
+  const low = ctx.createBiquadFilter(); low.type = 'lowshelf'; low.frequency.value = 140; low.gain.value = 2.5;
+  const harsh = ctx.createBiquadFilter(); harsh.type = 'peaking'; harsh.frequency.value = 3200; harsh.Q.value = 1.2; harsh.gain.value = -2.5;
+  const air = ctx.createBiquadFilter(); air.type = 'lowpass'; air.frequency.value = 14000; air.Q.value = .5;
+  const sat = ctx.createWaveShaper(); sat.oversample = '2x';
+  { const N = 2048, c = new Float32Array(N); for (let i = 0; i < N; i++) { const x = i / (N - 1) * 2 - 1; c[i] = Math.tanh(1.6 * x) / Math.tanh(1.6); } sat.curve = c; }
+  const pre = ctx.createGain(); pre.gain.value = .7; const post = ctx.createGain(); post.gain.value = 1 / .7;
+  sfxBus.connect(low).connect(harsh).connect(air).connect(pre).connect(sat).connect(post).connect(master);
+  // sala: dojo de madera con tatami (convolución con una respuesta generada)
+  verbIn = ctx.createGain();
+  const vhp = ctx.createBiquadFilter(); vhp.type = 'highpass'; vhp.frequency.value = 170;
+  const conv = ctx.createConvolver(); conv.buffer = roomIR();
+  const vlp = ctx.createBiquadFilter(); vlp.type = 'lowpass'; vlp.frequency.value = 6500;
+  const vout = ctx.createGain(); vout.gain.value = 1.1;
+  verbIn.connect(vhp).connect(conv).connect(vlp).connect(vout).connect(sfxBus);
   ambBus = ctx.createGain(); ambBus.gain.value = 0; ambBus.connect(master);
   // ruido blanco y marrón (para viento y telas)
   const n = ctx.sampleRate * 2;
@@ -35,15 +54,45 @@ function init() {
 }
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, init, { capture: true });
 
+// respuesta al impulso del dojo: reflexiones tempranas del piso, las paredes de madera y el techo, y una cola
+// difusa de ~1,1 s (el tatami absorbe bastante) donde los agudos se apagan antes que los graves. Cada canal distinto
+// para que la sala suene ancha.
+function roomIR() {
+  const sr = ctx.sampleRate, len = Math.floor(sr * 1.7), ir = ctx.createBuffer(2, len, sr), pre = Math.floor(sr * .009);
+  const refl = [[.0035, .55], [.0105, .4], [.016, .33], [.0225, .3], [.029, .24], [.037, .2], [.046, .16], [.057, .13], [.069, .1], [.083, .08]];
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (const [tt, a] of refl) {
+      const i = Math.floor(sr * (tt * (c ? 1.06 : .95) + rnd(0, .0015)));
+      if (i < len) { d[i] += a * (Math.random() < .5 ? -1 : 1); d[i + 1] += a * .4 * (Math.random() < .5 ? -1 : 1); }
+    }
+    let lp = 0;
+    for (let i = pre; i < len; i++) {
+      const t = (i - pre) / sr, env = Math.exp(-6.9 * t / 1.1) * Math.min(1, t / .025);
+      const k = .85 * Math.exp(-t * 2.4) + .07; // filtro que se cierra con el tiempo
+      lp += k * ((Math.random() * 2 - 1) - lp);
+      d[i] += lp * env * .55;
+    }
+  }
+  return ir;
+}
+
 // ---------- piezas ----------
-function out(pos, gain = 1) {
+// salida de un sonido: seco (con el aire que se come los agudos a distancia y paneo binaural) más un envío a la sala
+// que pesa más cuanto más lejos está la fuente. wet: cuánta sala lleva este sonido (1 = normal).
+function out(pos, gain = 1, wet = 1) {
   const g = ctx.createGain(); g.gain.value = gain;
+  const send = ctx.createGain(); g.connect(send).connect(verbIn);
   if (pos) {
+    const d = Math.hypot(pos.x - lis.x, pos.y - lis.y, pos.z - lis.z);
+    const airF = ctx.createBiquadFilter(); airF.type = 'lowpass'; airF.Q.value = .5;
+    airF.frequency.value = Math.max(2500, 19000 / (1 + d * .18));
     const p = ctx.createPanner();
-    p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 2.2; p.rolloffFactor = 1.1;
+    p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 2.2; p.rolloffFactor = 1.1;
     p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z;
-    g.connect(p).connect(sfxBus);
-  } else g.connect(sfxBus);
+    g.connect(airF).connect(p).connect(sfxBus);
+    send.gain.value = wet * .3 * (.6 + Math.min(d, 14) * .06) / (1 + d * .06);
+  } else { g.connect(sfxBus); send.gain.value = wet * .22; }
   return g;
 }
 function noise(dest, t, dur, { type = 'bandpass', f = 1000, q = 1, f2, a = .003, peak = 1, buf } = {}) {
@@ -141,13 +190,13 @@ function slip(pos) {
 }
 // rin: campana de templo (inicio y combos)
 function bell(k = 1, f = 520) {
-  if (!ctx) return; const t = now(), o = out(null, .16 * k);
+  if (!ctx) return; const t = now(), o = out(null, .16 * k, 2.5);
   for (const [r, d, a] of [[1, 4.5, 1], [1.004, 4.2, .6], [2.76, 2.6, .45], [5.4, 1.4, .25], [8.93, .7, .12]])
     tone(o, t, d, { f: f * r, peak: a, a: .003 });
 }
 // menú
-function tick() { if (!ctx) return; const t = now(), o = out(null, .09); noise(o, t, .03, { f: 2400, q: 6, a: .001 }); tone(o, t, .04, { f: 1400, peak: .3 }); }
-function select() { if (!ctx) return; const t = now(), o = out(null, .15); noise(o, t, .05, { f: 1500, q: 8, a: .001 }); tone(o, t, .09, { f: 880, peak: .4, type: 'triangle' }); }
+function tick() { if (!ctx) return; const t = now(), o = out(null, .09, .35); noise(o, t, .03, { f: 2400, q: 6, a: .001 }); tone(o, t, .04, { f: 1400, peak: .3 }); }
+function select() { if (!ctx) return; const t = now(), o = out(null, .15, .5); noise(o, t, .05, { f: 1500, q: 8, a: .001 }); tone(o, t, .09, { f: 880, peak: .4, type: 'triangle' }); }
 
 // ---------- estado ----------
 function setMenu(m) {
@@ -168,6 +217,7 @@ function toggleMute() {
 function listen(camera) {
   if (!ctx || ctx.state !== 'running') return;
   const L = ctx.listener, p = camera.position, t = now();
+  lis.x = p.x; lis.y = p.y; lis.z = p.z;
   const e = camera.matrixWorld.elements; // -z de la cámara es hacia adelante, +y arriba
   if (L.positionX) {
     L.positionX.setTargetAtTime(p.x, t, .02); L.positionY.setTargetAtTime(p.y, t, .02); L.positionZ.setTargetAtTime(p.z, t, .02);

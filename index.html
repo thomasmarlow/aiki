@@ -85,7 +85,7 @@
       <tr><td>Ruedita del mouse mantenida</td><td>inclinar el torso hacia adelante (las manos lo acompañan)</td></tr>
       <tr><td><kbd>U</kbd></td><td>cantidad de ukes (1 a 4). Atacan de a uno; los demás esperan repartidos alrededor tuyo</td></tr>
       <tr><td><kbd>Shift</kbd></td><td>agacharse (bajar la cadera; las manos bajan con vos)</td></tr>
-      <tr><td><kbd>V</kbd></td><td>primera persona / tercera persona</td></tr>
+      <tr><td><kbd>V</kbd></td><td>cambiar de cámara: cerca, abierta, lateral y alta (siempre en 3ª persona)</td></tr>
       <tr><td><kbd>1</kbd>–<kbd>9</kbd> · <kbd>0</kbd> · <kbd>E</kbd></td><td>tipo de ataque: 1 shomen, 2 tsuki, 3 katate-dori, 4 yokomen, 5 katadori, 6 ryotekubidori, 7 ushiro ryotekubidori, 8 ushiro ryokatadori, 9 morote-dori, 0 al azar · mano con la que ataca uke (al azar → derecha → izquierda)</td></tr>
     </table>
     <h3>Principios</h3>
@@ -102,6 +102,9 @@
 <script type="module">
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { buildDojo } from './js/dojo.js';
+import { createCamRig } from './js/camera.js';
+import { buildBody, stepCloth, removeBody } from './js/body.js';
 
 // ---------- utils ----------
 const V3 = THREE.Vector3, Quat = THREE.Quaternion;
@@ -124,73 +127,8 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x221a13);
-scene.fog = new THREE.Fog(0x221a13, 14, 32);
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 100);
-scene.add(new THREE.HemisphereLight(0xfff1dc, 0x4a3826, 1.0));
-const sun = new THREE.DirectionalLight(0xffe6c4, 1.7);
-sun.position.set(4, 10, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 });
-sun.shadow.bias = -0.0005;
-scene.add(sun);
-
-// ---------- dojo ----------
-function tatamiTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 1024;
-  const g = c.getContext('2d'); const B = 128;
-  for (let by = 0; by < 8; by++) for (let bx = 0; bx < 8; bx++) {
-    const vert = (bx + by) % 2 === 0;
-    for (let k = 0; k < 2; k++) {
-      const x = bx * B + (vert ? k * B / 2 : 0), y = by * B + (vert ? 0 : k * B / 2);
-      const w = vert ? B / 2 : B, h = vert ? B : B / 2;
-      const b = 160 + Math.random() * 16;
-      g.fillStyle = `rgb(${b + 10},${b + 6},${b - 52})`; g.fillRect(x, y, w, h);
-      g.strokeStyle = 'rgba(80,75,30,.16)'; g.lineWidth = 1;
-      const n = vert ? h : w;
-      for (let i = 2; i < n; i += 3) {
-        g.beginPath();
-        if (vert) { g.moveTo(x, y + i); g.lineTo(x + w, y + i); } else { g.moveTo(x + i, y); g.lineTo(x + i, y + h); }
-        g.stroke();
-      }
-      g.strokeStyle = '#2f2e22'; g.lineWidth = 2.5; g.strokeRect(x + 1, y + 1, w - 2, h - 2);
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return t;
-}
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(14.4, 14.4), new THREE.MeshStandardMaterial({ map: tatamiTexture(), roughness: .95 }));
-floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4527, roughness: .8 });
-const darkWood = new THREE.MeshStandardMaterial({ color: 0x3e2716, roughness: .8 });
-const plaster = new THREE.MeshStandardMaterial({ color: 0xe6d9c0, roughness: .95 });
-const W = 7.2;
-for (let i = 0; i < 4; i++) {
-  const g = new THREE.Group(); g.rotation.y = i * Math.PI / 2;
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(14.8, 3.6, .2), plaster); wall.position.set(0, 1.8, W + .1); wall.receiveShadow = true;
-  const base = new THREE.Mesh(new THREE.BoxGeometry(14.8, 1.0, .24), woodMat); base.position.set(0, .5, W + .08);
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(14.8, .25, .3), darkWood); beam.position.set(0, 3.0, W);
-  g.add(wall, base, beam);
-  for (const x of [-4.8, 0, 4.8]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.28, 3.6, .3), darkWood); p.position.set(x, 1.8, W); g.add(p); }
-  scene.add(g);
-}
-{
-  const c = document.createElement('canvas'); c.width = 256; c.height = 768; const g = c.getContext('2d');
-  g.fillStyle = '#efe6d2'; g.fillRect(0, 0, 256, 768);
-  g.fillStyle = '#7a5a3a'; g.fillRect(0, 0, 256, 40); g.fillRect(0, 728, 256, 40);
-  g.fillStyle = '#1a1410'; g.font = 'bold 150px "Hiragino Mincho ProN", "Yu Mincho", serif'; g.textAlign = 'center';
-  ['合', '氣', '道'].forEach((ch, i) => g.fillText(ch, 128, 200 + i * 200));
-  g.fillStyle = '#b02a2a'; g.fillRect(170, 650, 36, 36);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const scroll = new THREE.Mesh(new THREE.PlaneGeometry(.8, 2.4), new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
-  scroll.position.set(0, 1.95, W - .02); scroll.rotation.y = Math.PI; scene.add(scroll);
-  const shelf = new THREE.Mesh(new THREE.BoxGeometry(3, .12, .5), darkWood); shelf.position.set(0, .6, W - .3); scene.add(shelf);
-}
-
-// ---------- materiales ----------
-const skinMat = new THREE.MeshStandardMaterial({ color: 0xd8a47c, roughness: .7 });
-const giMat = new THREE.MeshStandardMaterial({ color: 0xf2efe7, roughness: .9 });
-const shadowy = m => { m.castShadow = true; m.receiveShadow = true; return m; };
+buildDojo(scene, renderer); // escenario, luz y cielo: js/dojo.js (de Seba)
 
 // ---------- física ----------
 await RAPIER.init();
@@ -245,34 +183,6 @@ const SHOULDER = [new V3(-.24, .14, 0), new V3(.24, .14, 0)];
 const HIPJ = [new V3(-.1, -.05, 0), new V3(.1, -.05, 0)];
 const PELVIS_H = .86; // rodillas flexionadas
 
-function buildMeshes(colors) {
-  const meshes = {};
-  const hk = new THREE.MeshStandardMaterial({ color: colors.hakama, roughness: .75, side: THREE.DoubleSide });
-  const hairM = new THREE.MeshStandardMaterial({ color: colors.hair, roughness: .9 });
-  const grpOf = n => { const g = new THREE.Group(); scene.add(g); meshes[n] = g; return g; };
-  const L = grpOf('L');
-  const koshi = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.185, .22, .26, 18), hk)); koshi.position.y = -.02; koshi.scale.z = .78; L.add(koshi);
-  const obi = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.186, .186, .08, 14), hk)); obi.position.y = .1; obi.scale.z = .72; L.add(obi);
-  const C = grpOf('C');
-  const torso = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.21, .17, .52, 14), giMat)); torso.position.y = -.06; torso.scale.z = .62; C.add(torso);
-  const neck = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .12, 8), skinMat)); neck.position.y = .22; C.add(neck);
-  const head = shadowy(new THREE.Mesh(new THREE.SphereGeometry(.115, 18, 14), skinMat)); head.position.y = .33; head.scale.set(.9, 1.05, 1); C.add(head);
-  const hr = shadowy(new THREE.Mesh(new THREE.SphereGeometry(.122, 18, 10, 0, Math.PI * 2, 0, Math.PI * .55), hairM)); hr.position.set(0, .35, -.015); hr.rotation.x = -.3; C.add(hr);
-  const nose = shadowy(new THREE.Mesh(new THREE.BoxGeometry(.025, .04, .03), skinMat)); nose.position.set(0, .32, .105); C.add(nose);
-  for (const s of [-1, 1]) { const sh = shadowy(new THREE.Mesh(new THREE.SphereGeometry(.078, 10, 8), giMat)); sh.position.set(s * .21, .13, 0); C.add(sh); }
-  for (let i = 0; i < 2; i++) {
-    grpOf('UA' + i).add(shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.065, .06, .32, 10), giMat)));
-    const fa = grpOf('FA' + i);
-    const fm = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.062, .05, .3, 10), giMat)); fm.position.y = .03; fa.add(fm);
-    const hd = shadowy(new THREE.Mesh(new THREE.BoxGeometry(.075, .12, .035), skinMat)); hd.position.y = -.17; fa.add(hd);
-    grpOf('TH' + i).add(shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.12, .17, .5, 14), hk)));
-    const sh = grpOf('SH' + i);
-    sh.add(shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.17, .25, .44, 16, 1, true), hk)));
-    const ft = shadowy(new THREE.Mesh(new THREE.BoxGeometry(.09, .05, .22), skinMat)); ft.position.set(0, -.19, .05); sh.add(ft);
-  }
-  return meshes;
-}
-
 // partes unidas por una articulación no chocan entre sí (el resto del cuerpo sí)
 const noContact = j => { if (j.setContactsEnabled) j.setContactsEnabled(false); return j; };
 function makeRagdoll(kind, colors) {
@@ -304,7 +214,7 @@ function makeRagdoll(kind, colors) {
     if (kj.setLimits) kj.setLimits(-0.05, 2.4);
   }
   for (const n of NAMES) { R.mass[n] = B[n].mass(); R.Mtot += R.mass[n]; }
-  R.meshes = buildMeshes(colors);
+  R.meshes = buildBody(scene, colors); // ropa con física: js/body.js (de Seba, sin el modelo humano)
   return R;
 }
 function resetRagdoll(R, x, z, yaw) {
@@ -597,7 +507,8 @@ function addUke(cx = 0, cz = -1.5, cyaw = 0) {
 function removeUke() {
   const R = UKES.pop();
   withUke(R, () => release());
-  for (const n of NAMES) { world.removeRigidBody(R.bodies[n]); scene.remove(R.meshes[n]); }
+  for (const n of NAMES) world.removeRigidBody(R.bodies[n]);
+  removeBody(scene, R.meshes);
   if (R.ind) for (const m of R.ind) scene.remove(m);
   if (U === R) U = UKES[0];
 }
@@ -1240,11 +1151,11 @@ function makeInd() {
 
 // ---------- input ----------
 const keys = {};
-let view = 'chase', locked = false, freeMode = false, mouseX = -1;
+let locked = false, freeMode = false, mouseX = -1;
 const playing = () => locked || freeMode;
 addEventListener('keydown', e => {
   keys[e.code] = true;
-  if (e.code === 'KeyV') view = view === 'chase' ? 'fpv' : 'chase';
+  if (e.code === 'KeyV') camRig.next();
   if (e.code === 'Digit1') atkMode = 'shomen';
   if (e.code === 'Digit2') atkMode = 'tsuki';
   if (e.code === 'Digit3') atkMode = 'katate';
@@ -1312,7 +1223,7 @@ function flash() { $('flash').style.opacity = 1; flashTimer = .25; }
 
 // ---------- loop ----------
 const clock = new THREE.Clock();
-const camPos = new V3(0, 2, -4.5), camLook = new V3(0, 1.1, 0);
+const camRig = createCamRig(); // vistas en 3ra persona: js/camera.js (de Seba)
 let acc = 0;
 function tick(rdt) {
   timeScale = lerp(timeScale, 1, damp(1.5, rdt));
@@ -1387,9 +1298,7 @@ function tick(rdt) {
   }
   for (const u of UKES) syncMeshes(u);
   syncMeshes(T);
-  const fpv = view === 'fpv';
-  for (const n of ['C', 'L']) T.meshes[n].visible = !fpv;
-  for (const n of ['UA0', 'UA1']) T.meshes[n].visible = !fpv;
+  stepCloth(dt);
 
   // indicadores (cada uke tiene los suyos)
   const now = clock.elapsedTime;
@@ -1416,20 +1325,8 @@ function tick(rdt) {
   // el HUD muestra al uke que importa ahora: el unido a tori, el que ataca, o el que acaba de caer
   U = UKES.find(u => u.conn) || UKES.find(u => ATTACKING.has(u.state) && u.state !== 'approach') || UKES.find(u => u.state === 'fallen') || UKES.find(u => u.state === 'approach') || UKES[0];
 
-  // cámara: sigue al cuerpo físico, mira hacia donde apunta el jugador
-  const pb = tori.body;
-  if (!fpv) {
-    const cp = pb.clone().addScaledVector(f, -2.6).addScaledVector(rt, .45).add(new V3(0, 2.0 - drop * .6, 0));
-    camPos.lerp(cp, damp(14, rdt));
-    camLook.lerp(new V3(pb.x + f.x * 2.2, 1.15 - drop * .5, pb.z + f.z * 2.2), damp(14, rdt));
-    camera.position.copy(camPos);
-    camera.lookAt(camLook);
-  } else {
-    const head = worldPt(T.bodies.C, new V3(0, .33, 0));
-    camPos.lerp(head.addScaledVector(f, .12), damp(30, rdt));
-    camera.position.copy(camPos);
-    camera.lookAt(camPos.x + f.x * 4, camPos.y - .65, camPos.z + f.z * 4);
-  }
+  // cámara: sigue al cuerpo físico; V alterna entre las vistas
+  camRig.update(camera, tori.body, f, rt, drop, rdt);
   if (window.__debugCam) { camera.position.copy(window.__debugCam.pos); camera.lookAt(window.__debugCam.look); }
   updateHUD(rdt);
 }
@@ -1437,7 +1334,7 @@ function tick(rdt) {
 function updateHUD(rdt) {
   $('score').textContent = score;
   $('combo').textContent = combo > 1 ? `combo ×${combo}` : '';
-  $('mode').textContent = `Ataque: ${atkMode === 'random' ? 'al azar' : ATK[atkMode].label} (${SIDE_LABEL[sideMode]}) · ${UKES.length === 1 ? '1 uke' : UKES.length + ' ukes'} · vista ${view === 'fpv' ? '1ª persona' : '3ª persona'}`;
+  $('mode').textContent = `Ataque: ${atkMode === 'random' ? 'al azar' : ATK[atkMode].label} (${SIDE_LABEL[sideMode]}) · ${UKES.length === 1 ? '1 uke' : UKES.length + ' ukes'} · vista ${camRig.index + 1}`;
   $('call').style.opacity = (U.state === 'windup' || U.state === 'strike' || U.state === 'grab' || U.state === 'circle') ? 1 : 0;
   $('gknob').style.top = `${(1 - tori.h) * 214}px`;
   U.dangerS = lerp(U.dangerS, U.state === 'fallen' ? 1 : clamp(Math.max(U.danger, 1 - U.bal), 0, 1), damp(10, rdt));

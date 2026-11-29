@@ -102,6 +102,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildDojo } from './js/dojo.js';
 import { createCamRig } from './js/camera.js';
+import { buildBody, stepCloth } from './js/body.js';
 
 // ---------- utils ----------
 const V3 = THREE.Vector3, Quat = THREE.Quaternion;
@@ -126,11 +127,6 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 100);
 buildDojo(scene, renderer); // escenario, luz y cielo: js/dojo.js
-
-// ---------- materiales ----------
-const skinMat = new THREE.MeshStandardMaterial({ color: 0xd8a47c, roughness: .7 });
-const giMat = new THREE.MeshStandardMaterial({ color: 0xf2efe7, roughness: .9 });
-const shadowy = m => { m.castShadow = true; m.receiveShadow = true; return m; };
 
 // ---------- física ----------
 await RAPIER.init();
@@ -185,34 +181,6 @@ const SHOULDER = [new V3(-.24, .14, 0), new V3(.24, .14, 0)];
 const HIPJ = [new V3(-.1, -.05, 0), new V3(.1, -.05, 0)];
 const PELVIS_H = .86; // rodillas flexionadas
 
-function buildMeshes(colors) {
-  const meshes = {};
-  const hk = new THREE.MeshStandardMaterial({ color: colors.hakama, roughness: .75, side: THREE.DoubleSide });
-  const hairM = new THREE.MeshStandardMaterial({ color: colors.hair, roughness: .9 });
-  const grpOf = n => { const g = new THREE.Group(); scene.add(g); meshes[n] = g; return g; };
-  const L = grpOf('L');
-  const koshi = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.185, .22, .26, 18), hk)); koshi.position.y = -.02; koshi.scale.z = .78; L.add(koshi);
-  const obi = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.186, .186, .08, 14), hk)); obi.position.y = .1; obi.scale.z = .72; L.add(obi);
-  const C = grpOf('C');
-  const torso = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.21, .17, .52, 14), giMat)); torso.position.y = -.06; torso.scale.z = .62; C.add(torso);
-  const neck = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .12, 8), skinMat)); neck.position.y = .22; C.add(neck);
-  const head = shadowy(new THREE.Mesh(new THREE.SphereGeometry(.115, 18, 14), skinMat)); head.position.y = .33; head.scale.set(.9, 1.05, 1); C.add(head);
-  const hr = shadowy(new THREE.Mesh(new THREE.SphereGeometry(.122, 18, 10, 0, Math.PI * 2, 0, Math.PI * .55), hairM)); hr.position.set(0, .35, -.015); hr.rotation.x = -.3; C.add(hr);
-  const nose = shadowy(new THREE.Mesh(new THREE.BoxGeometry(.025, .04, .03), skinMat)); nose.position.set(0, .32, .105); C.add(nose);
-  for (const s of [-1, 1]) { const sh = shadowy(new THREE.Mesh(new THREE.SphereGeometry(.078, 10, 8), giMat)); sh.position.set(s * .21, .13, 0); C.add(sh); }
-  for (let i = 0; i < 2; i++) {
-    grpOf('UA' + i).add(shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.065, .06, .32, 10), giMat)));
-    const fa = grpOf('FA' + i);
-    const fm = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.062, .05, .3, 10), giMat)); fm.position.y = .03; fa.add(fm);
-    const hd = shadowy(new THREE.Mesh(new THREE.BoxGeometry(.075, .12, .035), skinMat)); hd.position.y = -.17; fa.add(hd);
-    grpOf('TH' + i).add(shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.12, .17, .5, 14), hk)));
-    const sh = grpOf('SH' + i);
-    sh.add(shadowy(new THREE.Mesh(new THREE.CylinderGeometry(.17, .25, .44, 16, 1, true), hk)));
-    const ft = shadowy(new THREE.Mesh(new THREE.BoxGeometry(.09, .05, .22), skinMat)); ft.position.set(0, -.19, .05); sh.add(ft);
-  }
-  return meshes;
-}
-
 // partes unidas por una articulación no chocan entre sí (el resto del cuerpo sí)
 const noContact = j => { if (j.setContactsEnabled) j.setContactsEnabled(false); return j; };
 function makeRagdoll(kind, colors) {
@@ -244,7 +212,7 @@ function makeRagdoll(kind, colors) {
     if (kj.setLimits) kj.setLimits(-0.05, 2.4);
   }
   for (const n of NAMES) { R.mass[n] = B[n].mass(); R.Mtot += R.mass[n]; }
-  R.meshes = buildMeshes(colors);
+  R.meshes = buildBody(scene, colors); // cuerpo visual y telas: js/body.js
   return R;
 }
 function resetRagdoll(R, x, z, yaw) {
@@ -1004,6 +972,7 @@ function tick(rdt) {
     if (!isFinite(pt.x) || pt.y < .3) { release(); resetRagdoll(T, tori.pos.x, tori.pos.z, tori.yaw); }
   }
   syncMeshes(U); syncMeshes(T);
+  stepCloth(dt);
 
   // indicadores
   const now = clock.elapsedTime;

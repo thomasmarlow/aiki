@@ -320,7 +320,7 @@ export function buildBody(scene, colors) {
     }));
   }
   if (USE_RIG) {
-    createRig(scene, meshes, { skin: 'mid', hairColor: colors.hair }).then(() => { // tez trigueña para los dos
+    createRig(scene, meshes).then(() => {
       for (const n of PART_NAMES) for (const c of meshes[n].children) if (!c.userData.keep) c.visible = false;
     });
   }

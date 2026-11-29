@@ -518,6 +518,7 @@ export function buildDojo(scene, renderer) {
     envSky.mesh.material.uniforms.map.value = hdr; envSky.mesh.visible = true; envScene.add(envSky.mesh);
     const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(envScene, 0, .1, 100).texture;
     pm.dispose(); hdr.dispose();
+    scene.userData.envMap = env; // para los materiales que se crean después (el cuerpo con esqueleto)
     scene.traverse(o => {
       const ms = o.isMesh ? [].concat(o.material) : [];
       for (const m of ms) if (m.userData && m.userData.env !== undefined && 'envMap' in m) { m.envMap = env; m.envMapIntensity = m.userData.env; m.needsUpdate = true; }

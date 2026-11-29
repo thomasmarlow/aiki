@@ -57,6 +57,8 @@ export function stepCloth(dt) {
 
 export const clothWrongSide = () => cloths.map(c => c.wrongSide());
 export const clothJitter = () => cloths.map(c => c.jitter());
+// debug: mostrar u ocultar las mangas simuladas del personaje con esqueleto (para ver qué hay debajo)
+export const rigSleevesVisible = v => { for (const r of registry) for (const c of r.rig) if (studioOwner == null || c.mesh.userData.owner === studioOwner) c.mesh.visible = v; };
 export const clothSag = () => cloths.map(c => c.sag && c.sag());
 
 // ---------- torso: perfil del torno y puntos sobre su superficie ----------
@@ -335,7 +337,9 @@ function rigSleeve(scene, rig, i, owner, chest) {
     const c = new V3(Ah.x, Ah.y - B, Ah.z).add(new V3(s * Math.sin(phi), Math.cos(phi), 0).multiplyScalar(B));
     if (d > arc) c.y -= d - arc;
     const e1 = new V3(Math.sin(phi), s * Math.cos(phi), 0);
-    const r = d < arc ? .11 - .01 * t : .1 + .006 * Math.max(0, (d - arc) / straight);
+    // angosta en la sisa y el bíceps (si no, parece un brazo gigante) y se abre hacia el puño, donde cuelga
+    const sd = Math.max(0, (d - arc) / straight);
+    const r = d < arc ? .09 - .006 * t : .084 + .02 * THREE.MathUtils.smoothstep(sd, .25, .8);
     return c.addScaledVector(e1, Math.cos(a) * r).addScaledVector(new V3(0, 0, 1), Math.sin(a) * r * (.8 + .2 * t));
   };
   const ROWS = 14, pinRows = Math.ceil(uBend * ROWS) + 1;
@@ -361,9 +365,12 @@ function rigSleeve(scene, rig, i, owner, chest) {
   if (scene.userData.envMap && !giSleeve.envMap) { giSleeve.envMap = scene.userData.envMap; giSleeve.envMapIntensity = .4; giSleeve.needsUpdate = true; }
   const tube = makeTube(scene, giSleeve, {
     anchor: Cv, radial: 16, rows: ROWS, ts: GI_TS, pinRows, ring, pinTarget: skin,
-    colliders: [[UAv, kU, .03], [FAv, kF, .04], [chest, 'C', .012]],
+    // como en el ragdoll mejorado: márgenes chicos para que la manga se apoye en el brazo, tela pesada que cuelga,
+    // se junta en pliegues y se desliza hacia el codo cuando el antebrazo sube
+    colliders: [[UAv, kU, .03], [FAv, kF, .028], [chest, 'C', .012]], // el brazo del modelo es algo más grueso que su cápsula
     boneOf: u => u < elbowU ? UAv : FAv,
-    dev: .75, stiff: 1, bend: .35, damping: .9,
+    dev: .8, stiff: 1, bend: .06, damping: .86, weight: 2.2, slack: .5,
+    slide: u => .11 * Math.max(0, (u - uBend) / (1 - uBend)),
   });
   tube.step(0, SIM_H); // calibra (qBind queda en la relación pecho↔brazo colgando)
   sync(); rig.after.push(sync);

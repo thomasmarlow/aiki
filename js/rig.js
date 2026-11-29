@@ -143,7 +143,7 @@ function landmarks(scene) {
   const elbow = P(S.lower).x, wrist = P(S.hand).x, neck = P(MODEL.neck), head = P(MODEL.head).y;
   const neckBase = neck.y + (head - neck.y) * .1 + .03; // tapa el cuello redondo de la remera del modelo
   return {
-    armCut: wrist - .04,                       // gi pintado (ceñido) bajo la manga ancha con física: nunca asoma piel; se corta antes del pulgar
+    armCut: elbow + (wrist - elbow) * .55,    // gi pintado (pegado) hasta donde la manga nunca se desliza (~11 cm de 26): lo que asome del codo es tela; lo de abajo, piel (en pose A el brazo va en diagonal: fracción del antebrazo, no centímetros en x)
     shoulder: P(S.upper).x,
     neckBase, cross: neckBase - .14,           // escote de ~14 cm
     pelvis: P(MODEL.pelvis).y, ankle: P(S.foot).y + .025,
@@ -225,14 +225,14 @@ ${mask}
           float ax = abs(position.x), y = position.y, neckCut = neckCutAt(position);
           float cloth = step(ax, uArm.x) * step(y, neckCut) * step(uTrunk.w, y);
           float t = clamp((ax - uArm.y) / max(uArm.x - uArm.y, 0.01), 0.0, 1.0);
-          float loose = ax > uArm.y ? mix(0.03, 0.012, t) : 0.06;                 // torso 6 cm · brazo ceñido (va por dentro de la manga simulada)
+          float loose = ax > uArm.y ? mix(0.03, -0.008, smoothstep(0.0, 0.3, t)) : 0.06; // torso 6 cm · brazo apenas hundido: va siempre bajo la manga pesada y así no la atraviesa
           loose *= smoothstep(0.0, 0.07, neckCut - y);                            // el cuello del gi se apoya en el cuello
           float tuck = smoothstep(uTrunk.z + 0.1, uTrunk.z + 0.18, y);            // metida en la hakama recién en el borde de la banda
           loose *= tuck;
           vec3 n = normalize(objectNormal);
           transformed += n * loose * cloth;
           // flameo: ondas que viajan por la tela, más en puños y ruedo; casi nada quieto, más al moverse
-          float hem = ax > uArm.y ? t * t : 1.0 - smoothstep(uTrunk.z + 0.2, uTrunk.y, y);
+          float hem = ax > uArm.y ? 0.0 : 1.0 - smoothstep(uTrunk.z + 0.2, uTrunk.y, y); // el brazo va adentro de la manga: no flamea
           float wave = sin(uTime * 7.0 + y * 22.0 + position.x * 9.0) * 0.6 + sin(uTime * 11.3 + position.z * 31.0 + y * 13.0) * 0.4;
           transformed += n * wave * (0.002 + 0.016 * uMotion) * hem * cloth * tuck;
         }`);

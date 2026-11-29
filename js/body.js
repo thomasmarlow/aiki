@@ -320,14 +320,12 @@ export function buildBody(scene, colors) {
     }));
   }
   if (USE_RIG) {
-    const variant = (rigCount++ % 2) === 0 ? 'dark' : 'light'; // uke se crea primero
-    createRig(scene, meshes, { skin: variant, hairColor: colors.hair }).then(() => {
+    createRig(scene, meshes, { skin: 'mid', hairColor: colors.hair }).then(() => { // tez trigueña para los dos
       for (const n of PART_NAMES) for (const c of meshes[n].children) if (!c.userData.keep) c.visible = false;
     });
   }
   return meshes;
 }
-let rigCount = 0;
 
 // ---------- hombro: rotación sobre la articulación ----------
 // Las filas de la sisa y el hombro giran alrededor de la articulación (la misma ancla del joint de Rapier en

@@ -176,6 +176,14 @@ function slapFloor(pos, v, part = 'arm', lie = .5) {
     noise(o2, t2, .05, { type: 'lowpass', f: body * 2, peak: .6, a: .002 });
   }
 }
+// aplauso: dos palmas que chocan, seco y fuerte; mucho de la sala (es lo que llena el dojo)
+function clap(pos, k = 1) {
+  if (!ctx) return; const t = now(), o = out(pos, .75 * k * rnd(.9, 1.1), 2.2);
+  // varios contactos casi juntos (los dedos y la palma no llegan a la vez)
+  for (let j = 0; j < 3; j++) noise(o, t + j * rnd(.0015, .005), rnd(.01, .018), { f: rnd(1050, 1700), q: rnd(.7, 1.3), peak: j ? rnd(.4, .7) : 1, a: .0004 });
+  noise(o, t, rnd(.05, .075), { f: rnd(750, 1050), q: .8, peak: .45, a: .001 });           // el cuerpo del golpe
+  noise(o, t, .03, { type: 'lowpass', f: rnd(380, 480), q: .7, peak: .5, a: .001 });        // el aire entre las palmas
+}
 // zumbido del brazo o de la tela al moverse rápido
 function whoosh(pos, dur = .45, k = 1) {
   if (!ctx) return; const t = now(), o = out(pos, .22 * k * rnd(.75, 1.15));
@@ -227,6 +235,6 @@ function listen(camera) {
 }
 
 export const sfx = {
-  setVol, vol, step, slapFloor, whoosh, slip, bell, tick, select, setMenu, toggleMute, listen,
+  setVol, vol, step, slapFloor, clap, whoosh, slip, bell, tick, select, setMenu, toggleMute, listen,
   get muted() { return muted; }, get ready() { return !!ctx && ctx.state === 'running'; },
 };

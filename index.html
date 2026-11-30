@@ -83,6 +83,14 @@
   #card .back { all:unset; cursor:pointer; display:inline-block; margin-top:18px; font:16px "Shippori Mincho", serif; letter-spacing:.2em; color:rgba(243,237,226,.7); }
   #card .back:hover, #card .back:focus { color:#fff; }
   @media (max-width:640px) { #menu { flex-direction:column; align-items:flex-start; gap:18px; } #kanji { font-size:min(16vh, 30vw); } #items { min-width:0; } #items .val b { min-width:7em; } }
+  #toast { position:absolute; left:50%; bottom:7vh; transform:translateX(-50%); font-size:12px; letter-spacing:.2em; color:rgba(243,237,226,.75); opacity:0; transition:opacity .5s; pointer-events:none; z-index:5; text-shadow:0 1px 3px #000; }
+  #toast.on { opacity:1; }
+  #techList td button { all:unset; cursor:pointer; padding:0 6px; color:rgba(243,237,226,.55); }
+  #techList td button:hover { color:#fff; }
+  #techList td.nm { cursor:pointer; }
+  #card .acts { margin-top:14px; display:flex; gap:22px; }
+  #card .acts button { all:unset; cursor:pointer; font-size:13px; letter-spacing:.15em; color:rgba(243,237,226,.7); }
+  #card .acts button:hover { color:#fff; }
   kbd { background:#3a2f24; border:1px solid #5a4a38; border-radius:4px; padding:0 5px; font-size:12px; font-family:inherit; }
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -95,6 +103,7 @@
 </script>
 </head>
 <body class="menu">
+<div id="toast"></div>
 <div id="hud">
   <div id="tl"><div id="mode"></div></div>
   <div id="gauge">
@@ -122,6 +131,8 @@
       <button class="it" data-a="ukes">Ukes <span class="val"><i data-d="-1">‹</i><b id="vUkes"></b><i data-d="1">›</i></span></button>
       <button class="it" data-a="atk">Ataque <span class="val"><i data-d="-1">‹</i><b id="vAtk"></b><i data-d="1">›</i></span></button>
       <button class="it" data-a="side">Mano <span class="val"><i data-d="-1">‹</i><b id="vSide"></b><i data-d="1">›</i></span></button>
+      <button class="it" data-a="bot">Tori <span class="val"><i data-d="-1">‹</i><b id="vBot"></b><i data-d="1">›</i></span></button>
+      <button class="it" data-a="techs">Técnicas</button>
       <button class="it" data-a="ind">Indicadores <span class="val"><i data-d="-1">‹</i><b id="vInd"></b><i data-d="1">›</i></span></button>
       <button class="it" data-a="filter">Filtro <span class="val"><i data-d="-1">‹</i><b id="vFilter"></b><i data-d="1">›</i></span></button>
       <button class="it" data-a="sound">Sonido <span class="val"><i data-d="-1">‹</i><b id="vSound"></b><i data-d="1">›</i></span></button>
@@ -133,6 +144,14 @@
   <div id="hint">↑ ↓ elegir · ← → cambiar · enter</div>
   <div id="caption">岩間 · 合氣神社</div>
   <div id="card">
+   <div id="techBody" hidden>
+    <h2>技 · técnicas</h2>
+    <div class="sub">Hacé la técnica como tori y apretá <kbd>G</kbd>: se guarda lo que pasó entre tori y ese uke desde que uke empezó su ataque hasta ese momento, con los movimientos exactos de los dos. Con <b>Tori: computadora</b> (o <kbd>T</kbd>) se reproduce tal cual cuando uke ataca, ahí donde estén y orientada hacia ese uke, eligiendo una grabada para ese ataque (si no hay, cualquiera); contra la otra mano, en espejo. Click en el nombre para renombrarla.</div>
+    <table id="techList"></table>
+    <div class="acts"><button data-a="texport">exportar</button><button data-a="timport">importar</button></div>
+    <input type="file" id="techFile" accept=".json,application/json" hidden>
+   </div>
+   <div id="helpBody">
     <h2>稽古 · cómo se juega</h2>
     <div class="sub">Uke es un cuerpo físico: tiene peso, inercia y una fuerza limitada para mantenerse parado. No hay técnicas predefinidas: si lo llevás más rápido o más lejos de lo que puede acompañar, cae.</div>
     <h3>Controles</h3>
@@ -147,6 +166,7 @@
       <tr><td><kbd>Shift</kbd></td><td>agacharse (bajar la cadera; las manos bajan con vos)</td></tr>
       <tr><td><kbd>Espacio</kbd> mantenido</td><td>retención. Si la barra está apretada al empezar una proyección, uke hace ukemi de ikkyo: va al piso boca abajo, con la otra mano al piso, y queda retenido. En el piso intenta levantarse todo el tiempo: con la barra y tus manos totalmente abajo no puede; si subís apenas las manos, se levanta sin soltar el atari. Soltar la barra no corta el atari (salvo en la retención de ikkyo, donde se suelta todo): se pierde al terminar una caída si en ese momento la barra no está apretada</td></tr>
       <tr><td><kbd>Espacio</kbd> en el saludo</td><td>al empezar la partida todos saludan en seiza y se paran; la barra acelera la ceremonia</td></tr>
+      <tr><td><kbd>G</kbd> · <kbd>T</kbd></td><td>guardar como técnica lo que acabás de hacer desde el último ataque · tori lo maneja la computadora con las técnicas guardadas</td></tr>
       <tr><td><kbd>P</kbd></td><td>repetición de los últimos 30 segundos: pausa, velocidad, cuadro a cuadro y cámara libre alrededor</td></tr>
       <tr><td><kbd>I</kbd></td><td>mostrar u ocultar los indicadores: la línea roja de dirección del ataque y el punto de atari</td></tr>
       <tr><td><kbd>M</kbd></td><td>apagar / prender el sonido</td></tr>
@@ -160,6 +180,7 @@
       <li><b>Sin tirones</b>: un movimiento brusco corta la conexión. Si te quedás quieto, uke recupera su centro y se suelta.</li>
       <li>Si lo seguís conduciendo mientras cae, la caída es más limpia y suma más puntos.</li>
     </ul>
+   </div>
     <button class="back" data-a="back">← volver</button>
   </div>
 </div>
@@ -1231,6 +1252,7 @@ function connect(c) {
   // si tori lo desequilibra de verdad, se lo puede proyectar desde el primer instante
   U.calmT = 0;
   ownMotion();
+  noteAtari();
   setState('musubi');
 }
 const connPoint = () => worldPt(T.bodies[U.conn.tb], U.conn.tl);
@@ -1344,7 +1366,7 @@ function distPointSeg(p, a, b) {
 }
 
 // ---------- varios ukes ----------
-const ATTACKING = new Set(['approach', 'windup', 'strike', 'grab', 'circle']);
+const ATTACKING = new Set(['approach', 'windup', 'strike', 'grab', 'circle', 'tech']); // tech: reproduciendo una técnica grabada
 let nextAttackAt = 0, simT = 0; // simT: tiempo de juego (respeta pausa y cámara lenta)
 // el siguiente ataca cuando ningún otro está atacando ni unido a tori (lo proyectaste o se soltó)
 // de a uno al atacar; los que ya están en musubi no frenan a los demás (tori puede estar unido a varios a la vez)
@@ -1427,7 +1449,8 @@ function ukeAIinner(dt) {
   U.guardCD = Math.max(0, (U.guardCD || 0) - dt);
   // también recién levantado (ya con la cadera arriba), aunque esté retrocediendo
   const risen = U.state === 'getup' && !U.rolling && U.t > .5 && pL.y > .55;
-  if (!U.conn && U.guardCD <= 0 && (U.bal > .6 || risen) && (GUARD_FROM.has(U.state) || risen)) {
+  // con tori manejado por la computadora, sus manos sólo se acomodan entre técnica y técnica: eso no es ir a la cara
+  if (!U.conn && U.guardCD <= 0 && (U.bal > .6 || risen) && (GUARD_FROM.has(U.state) || risen) && !(bot.on && !bot.play)) {
     const head = chestPt(FACE);
     for (let j = 0; j < 2; j++) {
       const hw = tori.handW[j], d = hw.distanceTo(head);
@@ -1483,6 +1506,7 @@ function ukeAIinner(dt) {
         const k = atkMode === 'random' ? ATK_KEYS[Math.floor(Math.random() * ATK_KEYS.length)] : atkMode;
         U.atk = ATK[k];
         U.arm = sideMode === 'right' ? 0 : sideMode === 'left' ? 1 : (Math.random() < .5 ? 0 : 1); // mano que ataca
+        U.atkT0 = simT; U.atkBear = bearing(tori.body, pL); // para grabar técnicas: cuándo y desde dónde empezó el ataque
         setState('windup');
       }
       break;
@@ -1762,6 +1786,8 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Space') { e.preventDefault(); if (cere) cere.fast = true; else if (playing()) tori.hold = true; }
   if (e.code === 'KeyV') camRig.next();
+  if (e.code === 'KeyG' && playing()) saveTech();
+  if (e.code === 'KeyT' && playing()) { setBot(!bot.on); toast(bot.on ? 'tori: computadora' : 'tori: vos'); }
   if (e.code === 'KeyI') setInd(!showInd);
   if (e.code === 'KeyM' && playing()) sfx.toggleMute();
   if (e.code === 'Digit1') atkMode = 'shomen';
@@ -1810,6 +1836,153 @@ async function start() {
     setTimeout(() => { if (!locked) startFree(); }, 250);
   } catch (e) { startFree(); }
 }
+
+// ---------- técnicas grabadas ----------
+// Con G se guarda como técnica lo que acaba de pasar entre tori y el uke del último atari, desde que ese uke empezó su
+// ataque: la posición y orientación de cada parte de los dos cuerpos, tomadas de la grabación de la repetición y
+// guardadas respecto de tori (dónde estaba y hacia dónde miraba al empezar). Un tori de la computadora (T) la reproduce
+// tal cual: los dos cuerpos hacen exactamente lo mismo, en el lugar donde están ahora y orientados hacia ese uke.
+// Mientras tanto siguen siendo cuerpos físicos (los otros ukes chocan con ellos, suenan los golpes) y al terminar la
+// física vuelve a tomar el control: si uke terminó en el piso, se levanta solo.
+let lastAtari = null; // la última vez que se formó un atari: con qué uke, cuándo y con qué ataque
+let techs = []; try { techs = JSON.parse(localStorage.getItem('aiki-tecnicas') || '[]').filter(t => t && t.f); } catch (e) {}
+// las técnicas del juego vienen en js/tecnicas.json (no se borran ni se renombran desde el menú); las que graba cada uno
+// quedan en su navegador. Una grabada que después pasó al juego (mismo momento de creación) no se repite.
+fetch('./js/tecnicas.json').then(r => r.ok ? r.json() : []).then(arr => {
+  const repo = (Array.isArray(arr) ? arr : []).filter(t => t && t.f).map(t => ({ ...t, repo: true }));
+  const have = new Set(repo.map(t => t.created));
+  techs = [...repo, ...techs.filter(t => !have.has(t.created))];
+}).catch(() => {});
+const saveTechs = () => { try { localStorage.setItem('aiki-tecnicas', JSON.stringify(techs.filter(t => !t.repo))); } catch (e) { toast('no hay más lugar para guardar técnicas'); } };
+const bearing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+const NP = NAMES.length * 7; // números por cuerpo en cada cuadro
+function noteAtari() { // se llama al formarse el atari (U = ese uke)
+  const st = U.state, atk = (st === 'windup' || st === 'strike' || st === 'grab' || st === 'circle') && U.atk ? U.atk.key : null;
+  lastAtari = { uke: U, t: simT, atk, arm: U.arm, t0: U.atkT0 };
+}
+function saveTech() {
+  const L = lastAtari, k = UKES.indexOf(L && L.uke);
+  if (!L || k < 0 || simT - L.t > 25) { toast('no hay atari reciente para guardar'); return; }
+  // desde que uke empezó el ataque (si fue hace poco); si no, desde un momento antes del atari
+  const fromAtk = L.t0 != null && L.t0 <= L.t && L.t - L.t0 < 6;
+  const off = simT - recT, t0 = (fromAtk ? L.t0 : L.t - .6) - off;
+  const frames = rec.filter(r => r.t >= t0 - 1e-6 && r.n === UKES.length + 1);
+  if (frames.length < 10) { toast('no hay atari reciente para guardar'); return; }
+  // marco de referencia: la pelvis de tori en el primer cuadro (posición en el piso y hacia dónde mira)
+  const d0 = frames[0].d, o = new V3(d0[0], 0, d0[2]), y0 = bodyYaw({ rotation: () => ({ x: d0[3], y: d0[4], z: d0[5], w: d0[6] }) });
+  const qi = yawQ(-y0), r4 = x => Math.round(x * 1e4) / 1e4;
+  const f = []; let lastT = -1;
+  for (const fr of frames) {
+    if (fr.t - lastT < 1 / 45) continue; lastT = fr.t; // ~45 cuadros por segundo alcanzan (se interpola)
+    const out = [r4(fr.t - t0)];
+    for (const base of [0, (k + 1) * NP]) for (let j = 0; j < NAMES.length; j++) {
+      const a = base + j * 7, p = new V3(fr.d[a] - o.x, fr.d[a + 1], fr.d[a + 2] - o.z).applyQuaternion(qi);
+      const q = qi.clone().multiply(new Quat(fr.d[a + 3], fr.d[a + 4], fr.d[a + 5], fr.d[a + 6]));
+      out.push(r4(p.x), r4(p.y), r4(p.z), r4(q.x), r4(q.y), r4(q.z), r4(q.w));
+    }
+    f.push(out);
+  }
+  const label = L.atk ? ATK[L.atk].label : 'Sin ataque';
+  const n = techs.filter(t => t.atk === L.atk).length + 1;
+  const last = f[f.length - 1], ukeY = last[1 + NP + 1]; // altura de la pelvis de uke al final
+  techs.push({ name: `${label} ${n}`, atk: L.atk, arm: L.arm ?? null, tc: r4(L.t - off - t0), down: ukeY < .6, created: Date.now(), f });
+  saveTechs(); sfx.select(); toast(`técnica guardada · ${techs[techs.length - 1].name}`);
+}
+let toastT = 0;
+function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2200); }
+
+// ---- reproducción ----
+const bot = { on: false, play: null };
+function setBot(v) {
+  if (!v && bot.play) botEnd();
+  bot.on = v;
+  for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight']) keys[k] = false;
+  tori.mouseDown = tori.mouseRight = tori.mouseMid = tori.hold = false;
+}
+function pickTech(atk) {
+  const own = techs.filter(t => t.atk === atk), pool = own.length ? own : techs;
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+}
+const MIRROR_PART = NAMES.map(n => NAMES.indexOf(n.replace(/[01]$/, d => d === '0' ? '1' : '0')));
+// pose grabada en el instante t, en el mundo: [cuerpo][parte] → [posición, orientación]
+function techPose(pl, t) {
+  const f = pl.tech.f; let lo = 0, hi = f.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (f[m][0] <= t) lo = m; else hi = m; }
+  const a = f[lo], b = f[hi], k = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0]), 0, 1) : 0;
+  const out = [[], []], qa = new Quat(), qb = new Quat();
+  for (let c = 0; c < 2; c++) for (let j = 0; j < NAMES.length; j++) {
+    const src = pl.m < 0 ? MIRROR_PART[j] : j, i = 1 + c * NP + src * 7;
+    const p = new V3(lerp(a[i], b[i], k), lerp(a[i + 1], b[i + 1], k), lerp(a[i + 2], b[i + 2], k));
+    qa.set(a[i + 3], a[i + 4], a[i + 5], a[i + 6]); qb.set(b[i + 3], b[i + 4], b[i + 5], b[i + 6]);
+    const q = new Quat().slerpQuaternions(qa, qb, k);
+    if (pl.m < 0) { p.x = -p.x; q.y = -q.y; q.z = -q.z; } // en espejo (izquierda ↔ derecha)
+    out[c][j] = [p.applyQuaternion(pl.qA).add(pl.o), pl.qA.clone().multiply(q)];
+  }
+  return out;
+}
+function botStart(u, tech) {
+  withUke(u, () => release());
+  const m = tech.arm != null && u.arm != null && tech.arm !== u.arm ? -1 : 1;
+  // uke en la grabación, al empezar, visto desde tori; se gira todo para que quede hacia donde está este uke
+  const f0 = tech.f[0], i0 = 1 + NP; let bx = f0[i0], bz = f0[i0 + 2]; if (m < 0) bx = -bx;
+  const pt = P(T.bodies.L), yawA = bearing(pt, P(u.bodies.L)) - Math.atan2(bx, bz);
+  const pl = { tech, uke: u, t: 0, m, o: new V3(pt.x, 0, pt.z), qA: yawQ(yawA), end: tech.f[tech.f.length - 1][0] };
+  // de donde están ahora a la grabación, en un instante
+  pl.snap = [T, u].map(R => NAMES.map(n => [P(R.bodies[n]), Q(R.bodies[n])]));
+  u.state = 'tech'; u.t = 0; u.conn = null;
+  bot.play = pl;
+}
+// pone las piezas en la pose grabada y les da la velocidad que lleva la grabación (así chocan y suenan como corresponde)
+function botStep(h) {
+  const pl = bot.play; if (!pl) return;
+  if (!UKES.includes(pl.uke)) { bot.play = null; return; } // ese uke ya no está
+  const A = techPose(pl, pl.t), Bn = techPose(pl, Math.min(pl.t + h, pl.end)), bl = smooth(clamp(pl.t / .3, 0, 1));
+  [T, pl.uke].forEach((R, c) => NAMES.forEach((n, j) => {
+    const b = R.bodies[n]; let [p, q] = A[c][j]; let [p2, q2] = Bn[c][j];
+    if (bl < 1) { const [sp, sq] = pl.snap[c][j]; p = sp.clone().lerp(p, bl); q = sq.clone().slerp(q, bl); p2 = sp.clone().lerp(p2, bl); q2 = sq.clone().slerp(q2, bl); }
+    const v = p2.clone().sub(p).divideScalar(h);
+    const dq = q2.clone().multiply(q.clone().invert()); if (dq.w < 0) { dq.x = -dq.x; dq.y = -dq.y; dq.z = -dq.z; dq.w = -dq.w; }
+    const sn = Math.hypot(dq.x, dq.y, dq.z), w = sn > 1e-6 ? new V3(dq.x, dq.y, dq.z).multiplyScalar(2 * Math.atan2(sn, dq.w) / sn / h) : new V3();
+    b.setTranslation(p, true); b.setRotation(q, true); b.setLinvel(capV(v, 15), true); b.setAngvel(capV(w, 30), true);
+  }));
+  pl.t += h;
+  if (pl.t >= pl.end) botEnd();
+}
+// fin: la física vuelve a mandar. Uke en el piso se levanta; parado, sigue como siempre
+function botEnd() {
+  const pl = bot.play; bot.play = null; if (!pl) return;
+  freezeFeet(T); T.footPrev = null; T.handTprev = [null, null]; T.yawDesL = undefined; T.hipOff = 0;
+  const pb = P(T.bodies.L); tori.pos.set(pb.x, 0, pb.z); tori.body.set(pb.x, 0, pb.z); tori.vel.set(0, 0, 0); tori.yaw = bodyYaw(T.bodies.C);
+  withUke(pl.uke, () => {
+    freezeFeet(U); U.footPrev = null; U.handTprev = [null, null]; U.lungeV = null; U.ownV = null;
+    if (P(U.bodies.L).y < .6) {
+      U.fall = { start: P(U.bodies.C), yaw: bodyYaw(U.bodies.L), maxV: 0, conn: false, connGround: true, settleT: 0, groundT: 0, scored: true, scoredAt: -1, spin: 9 };
+      U.ukemiT = 0; U.braceT = 0; U.rollDone = false; U.bal = 0; setState('fallen');
+    } else { U.bal = 1; U.yawDes = bodyYaw(U.bodies.L); setState('recover'); }
+  });
+}
+function botTick(dt) {
+  if (!bot.on || cere) return;
+  if (bot.play) { tori.yaw = bodyYaw(T.bodies.C); return; } // la cámara acompaña el giro de tori
+  for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight']) keys[k] = false;
+  tori.mouseDown = tori.mouseRight = tori.mouseMid = tori.hold = false;
+  tori.h = lerp(tori.h, .35, damp(3, dt));
+  // esperando: mira al que ataca (si no, al más cercano)
+  const pb = tori.body; let best = null, bd = 1e9;
+  for (const u of UKES) {
+    const pu = P(u.bodies.L), d = Math.hypot(pu.x - pb.x, pu.z - pb.z) - (ATTACKING.has(u.state) ? 10 : 0);
+    if (u.state !== 'fallen' && d < bd) { bd = d; best = u; }
+  }
+  if (best) tori.yaw += clamp(wrapPi(bearing(pb, P(best.bodies.L)) - tori.yaw), -2.2 * dt, 2.2 * dt);
+  // entre técnica y técnica no queda nadie enganchado: si se formó un atari fuera de una técnica, tori se suelta enseguida
+  for (const u of UKES) {
+    if (u.conn) { u.idleConnT = (u.idleConnT || 0) + dt; if (u.idleConnT > .3) withUke(u, () => release()); }
+    else u.idleConnT = 0;
+  }
+  // empieza cuando un uke arranca su ataque (con una técnica grabada para ese ataque; si no hay, cualquiera)
+  for (const u of UKES) if (u.state === 'windup' && u.t < .15) { const tc = pickTech(u.atk && u.atk.key); if (tc) { botStart(u, tc); break; } }
+}
+
 // ---------- menú ----------
 let everPlayed = false;
 const ATK_OPTS = ['random', ...ATK_KEYS], SIDE_OPTS = ['random', 'right', 'left'];
@@ -1819,13 +1992,33 @@ function refreshMenu() {
   $('vUkes').textContent = UKES.length;
   $('vSound').textContent = sfx.muted ? 'no' : 'sí';
   $('vInd').textContent = showInd ? 'sí' : 'no';
+  $('vBot').textContent = bot.on ? 'computadora' : 'vos';
   $('vFilter').textContent = grade.enabled ? 'sí' : 'no';
   const bar = v => '▮'.repeat(Math.round(v * 10)) + '▯'.repeat(10 - Math.round(v * 10));
   $('vAmb').textContent = bar(sfx.vol.amb); $('vSfx').textContent = bar(sfx.vol.sfx);
   $('vAtk').textContent = atkMode === 'random' ? 'al azar' : ATK[atkMode].label;
   $('vSide').textContent = { random: 'al azar', right: 'derecha', left: 'izquierda' }[sideMode];
 }
-function showCard(on) { $('card').classList.toggle('on', on); $('menu').classList.toggle('away', on); if (on) { $('card').scrollTop = 0; $('card').querySelector('.back').focus({ preventScroll: true }); } }
+function techList() {
+  const fmt = t => (t.f[t.f.length - 1][0]).toFixed(1) + ' s';
+  $('techList').innerHTML = techs.length ? techs.map((t, i) => `<tr><td class="nm" data-i="${i}">${t.name.replace(/</g, '&lt;')}</td><td>${t.atk ? ATK[t.atk].label : 'sin ataque'}${t.arm != null ? (t.arm ? ' · izq.' : ' · der.') : ''}</td><td>${fmt(t)}</td><td>${t.repo ? '<span style="opacity:.45">del juego</span>' : `<button data-del="${i}" title="borrar">borrar</button>`}</td></tr>`).join('')
+    : '<tr><td style="font-weight:400;color:rgba(243,237,226,.55)">todavía no hay técnicas guardadas</td></tr>';
+}
+$('techList').addEventListener('click', e => {
+  e.stopPropagation();
+  const d = e.target.closest('[data-del]'), n = e.target.closest('[data-i]');
+  if (d) { const t = techs[+d.dataset.del]; if (confirm(`¿Borrar "${t.name}"?`)) { techs.splice(+d.dataset.del, 1); saveTechs(); sfx.tick(); techList(); } }
+  else if (n && !techs[+n.dataset.i].repo) { const t = techs[+n.dataset.i], v = prompt('Nombre de la técnica', t.name); if (v && v.trim()) { t.name = v.trim(); saveTechs(); techList(); } }
+});
+$('techFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const arr = JSON.parse(await f.text()); if (!Array.isArray(arr)) throw 0; techs.push(...arr.filter(t => t && Array.isArray(t.f) && t.f.length)); saveTechs(); techList(); sfx.select(); }
+  catch (err) { alert('Ese archivo no tiene técnicas'); }
+  e.target.value = '';
+});
+function showCard(on, which = 'help') {
+  if (on) { $('techBody').hidden = which !== 'techs'; $('helpBody').hidden = which === 'techs'; if (which === 'techs') techList(); }
+  $('card').classList.toggle('on', on); $('menu').classList.toggle('away', on); if (on) { $('card').scrollTop = 0; $('card').querySelector('.back').focus({ preventScroll: true }); } }
 function menuAct(a, d = 1) {
   if (a === 'start') { if (!everPlayed) sfx.bell(1); else sfx.select(); start(); }
   else if (a === 'sound') { sfx.toggleMute(); sfx.tick(); }
@@ -1837,7 +2030,14 @@ function menuAct(a, d = 1) {
   else if (a === 'atk') atkMode = cyc(ATK_OPTS, atkMode, d);
   else if (a === 'side') sideMode = cyc(SIDE_OPTS, sideMode, d);
   else if (a === 'help') { sfx.select(); showCard(true); }
-  else if (a === 'back') { sfx.tick(); showCard(false); document.querySelector('#items [data-a="help"]').focus(); }
+  else if (a === 'back') { sfx.tick(); const w = $('techBody').hidden ? 'help' : 'techs'; showCard(false); document.querySelector(`#items [data-a="${w}"]`).focus(); }
+  else if (a === 'techs') { sfx.select(); showCard(true, 'techs'); }
+  else if (a === 'bot') { setBot(!bot.on); sfx.tick(); }
+  else if (a === 'texport') {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(techs.map(({ repo, ...t }) => t))], { type: 'application/json' }));
+    const el = Object.assign(document.createElement('a'), { href: url, download: 'tecnicas-aiki.json' }); el.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  else if (a === 'timport') $('techFile').click();
   refreshMenu();
 }
 $('overlay').addEventListener('click', e => {
@@ -1855,7 +2055,7 @@ addEventListener('keydown', e => {
     const n = i < 0 ? 0 : (i + (e.code === 'ArrowDown' ? 1 : its.length - 1)) % its.length;
     its[n].focus();
   }
-  if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && i > 0) { e.preventDefault(); const a = its[i].dataset.a; if (a !== 'help') menuAct(a, e.code === 'ArrowRight' ? 1 : -1); }
+  if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && i > 0) { e.preventDefault(); const a = its[i].dataset.a; if (a !== 'help' && a !== 'techs') menuAct(a, e.code === 'ArrowRight' ? 1 : -1); }
 });
 for (const it of menuItems()) it.addEventListener('mouseenter', () => it.focus({ preventScroll: true }));
 for (const it of menuItems()) it.addEventListener('focus', () => sfx.tick());
@@ -1870,6 +2070,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 document.addEventListener('mousemove', e => {
   if (replay) { replay.yaw -= e.movementX * .004; replay.pitch = clamp(replay.pitch + e.movementY * .003, .03, 1.35); replay.idle = 0; return; }
+  if (bot.on) return;
   if (locked) {
     tori.yaw -= e.movementX * .0026;
     tori.h = clamp(tori.h - e.movementY * .003, 0, 1);
@@ -1880,7 +2081,7 @@ document.addEventListener('mousemove', e => {
   }
 });
 document.addEventListener('mouseleave', () => { mouseX = -1; });
-addEventListener('mousedown', e => { if (!playing() || replay) return; if (e.button === 0) tori.mouseDown = true; if (e.button === 2) tori.mouseRight = true; if (e.button === 1) { tori.mouseMid = true; e.preventDefault(); } });
+addEventListener('mousedown', e => { if (!playing() || replay || bot.on) return; if (e.button === 0) tori.mouseDown = true; if (e.button === 2) tori.mouseRight = true; if (e.button === 1) { tori.mouseMid = true; e.preventDefault(); } });
 addEventListener('mouseup', e => { if (e.button === 0) tori.mouseDown = false; if (e.button === 2) tori.mouseRight = false; if (e.button === 1) tori.mouseMid = false; });
 addEventListener('blur', () => { tori.hold = false; tori.mouseDown = false; tori.mouseRight = false; tori.mouseMid = false; });
 addEventListener('contextmenu', e => e.preventDefault());
@@ -2022,7 +2223,8 @@ function tick(rdt) {
   // intención de tori
   tori.yawRate = lerp(tori.yawRate || 0, rdt > 0 ? wrapPi(tori.yaw - (tori.yawPrev ?? tori.yaw)) / rdt : 0, damp(6, rdt)); tori.yawPrev = tori.yaw;
   const f = new V3(Math.sin(tori.yaw), 0, Math.cos(tori.yaw)), rt = new V3(-Math.cos(tori.yaw), 0, Math.sin(tori.yaw));
-  if (freeMode && mouseX >= 0) { const edge = mouseX < .08 ? -1 : mouseX > .92 ? 1 : 0; tori.yaw -= edge * 2.2 * rdt; }
+  if (freeMode && mouseX >= 0 && !bot.on) { const edge = mouseX < .08 ? -1 : mouseX > .92 ? 1 : 0; tori.yaw -= edge * 2.2 * rdt; }
+  botTick(dt);
   const ix = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), iz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
   tori.crouch = lerp(tori.crouch, run && (keys.ShiftLeft || keys.ShiftRight) ? 1 : 0, damp(9, rdt));
   tori.grip = lerp(tori.grip, run ? (tori.mouseDown ? 1 : 0) - (tori.mouseRight ? 1 : 0) : 0, damp(12, rdt));
@@ -2074,7 +2276,7 @@ function tick(rdt) {
   if (run) {
     simT += dt;
     if (cere) cere.t += dt * (cere.fast ? 3 : 1);
-    else for (const u of UKES) withUke(u, () => ukeAI(dt));
+    else for (const u of UKES) if (u.state !== 'tech') withUke(u, () => ukeAI(dt));
     for (const R of [...UKES, T]) for (let i = 0; i < 2; i++) {
       const cur = R.handT[i];
       if (cur && R.handTprev[i]) R.handTV[i].subVectors(cur, R.handTprev[i]).divideScalar(dt); else R.handTV[i].set(0, 0, 0);
@@ -2086,8 +2288,9 @@ function tick(rdt) {
     while (acc >= H && n < 9) {
       if (cere) for (const R of [T, ...UKES]) cereStep(R, H);
       else {
-        controlTori(H);
-        for (const u of UKES) withUke(u, () => { controlUke(H); applyConn(H); });
+        if (!bot.play) controlTori(H);
+        for (const u of UKES) if (u.state !== 'tech') withUke(u, () => { controlUke(H); applyConn(H); });
+        botStep(H);
       }
       world.step();
       acc -= H; n++;
@@ -2142,7 +2345,7 @@ function tick(rdt) {
 }
 
 function updateHUD(rdt) {
-  $('mode').textContent = `Ataque: ${atkMode === 'random' ? 'al azar' : ATK[atkMode].label} (${SIDE_LABEL[sideMode]}) · ${UKES.length === 1 ? '1 uke' : UKES.length + ' ukes'} · vista ${camRig.index + 1}`;
+  $('mode').textContent = `Ataque: ${atkMode === 'random' ? 'al azar' : ATK[atkMode].label} (${SIDE_LABEL[sideMode]}) · ${UKES.length === 1 ? '1 uke' : UKES.length + ' ukes'} · vista ${camRig.index + 1}${bot.on ? ' · tori: computadora' : ''}`;
   $('gknob').style.top = `${(1 - tori.h) * 214}px`;
 }
 
@@ -2160,7 +2363,7 @@ window.__aikido = {
   setUkes: n => { while (UKES.length > n) removeUke(); while (UKES.length < n) addUke(tori.body.x, tori.body.z, tori.yaw); },
   resetPose: first(resetPose), setState: first(setState), release: first(release),
   fallUke: k => withUke(UKES[k], () => fall()), placeUkeAt: (k, x, z, yaw) => withUke(UKES[k], () => { release(); resetPose(x, z, yaw); setState('recover'); }),
-  startCeremony, get cere() { return cere; },
+  startCeremony, get cere() { return cere; }, get techs() { return techs; }, bot, setBot, saveTech, get lastAtari() { return lastAtari; },
   resetTori: (x, z, yaw) => { tori.pos.set(x, 0, z); tori.vel.set(0, 0, 0); tori.yaw = yaw; tori.body.set(x, 0, z); resetRagdoll(T, x, z, yaw); },
 };
 frame();
